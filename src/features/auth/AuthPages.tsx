@@ -98,7 +98,7 @@ export function LoginPage() {
           options: { data: { display_name: name.trim() }, emailRedirectTo: appUrl() },
         });
         if (error) throw error;
-        if (!data.session) setSent(`Check ${email.trim()} for a confirmation link, then sign in.`);
+        if (!data.session) setSent(`Account created. Check ${email.trim()} for a confirmation link (look in Spam too), then sign in.`);
       } else {
         if (isUsername(email)) throw new Error('Staff passwords are reset by the centre owner. Ask them for a new one.');
         const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: appUrl() });

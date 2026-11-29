@@ -14,7 +14,11 @@ export function errorMessage(error: unknown): string {
     return 'No connection. Check the internet and try again — nothing was saved.';
   }
   if (/Invalid login credentials/i.test(raw)) return 'Email or password is incorrect.';
-  if (/Email not confirmed/i.test(raw)) return 'Confirm your email first — check your inbox for the link.';
+  // A second "Create account" tap right after the first: the account exists and the email is on its way.
+  if (e?.code === 'over_email_send_rate_limit' || /only request this after/i.test(raw)) {
+    return 'We already sent you a confirmation email. Open it (check Spam too), tap the link, then sign in.';
+  }
+  if (/Email not confirmed/i.test(raw)) return 'Confirm your email first. Open the link we sent you (check Spam too), then sign in.';
   if (/User already registered/i.test(raw)) return 'An account with this email already exists. Sign in instead.';
   if (/Password should be/i.test(raw)) return 'Use a password of at least 8 characters.';
   if (/rate limit/i.test(raw)) return 'Too many attempts. Wait a minute and try again.';
