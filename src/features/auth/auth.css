@@ -73,3 +73,9 @@
   .app-icon { animation: fade 300ms ease both; }
   .g-row label { transition: none; }
 }
+
+/* Google / Microsoft sign-in */
+.ios-auth .social { display: grid; gap: 10px; margin-top: 6px; }
+.ios-auth .social .or { display: flex; align-items: center; gap: 12px; color: var(--muted, #888); font-size: 13px; margin: 4px 0; }
+.ios-auth .social .or::before, .ios-auth .social .or::after { content: ''; flex: 1; height: 1px; background: currentColor; opacity: .25; }
+.ios-auth .social-btn { display: flex; align-items: center; justify-content: center; gap: 10px; }

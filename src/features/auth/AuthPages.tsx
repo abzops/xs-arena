@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, Eye, EyeOff } from 'lucide-react';
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { useAuth } from '../../app/auth';
 import { Collapse, Logo, Notice, Segmented, useToast } from '../../components/ui';
@@ -59,6 +59,53 @@ function PasswordRow({ value, onChange, autoComplete, tabIndex }: {
   );
 }
 
+type Provider = 'google' | 'azure';
+const PROVIDERS: { id: Provider; label: string; mark: ReactNode }[] = [
+  { id: 'google', label: 'Continue with Google', mark: (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+  ) },
+  { id: 'azure', label: 'Continue with Microsoft', mark: (
+    <svg width="17" height="17" viewBox="0 0 21 21" aria-hidden><path fill="#F25022" d="M1 1h9v9H1z"/><path fill="#7FBA00" d="M11 1h9v9h-9z"/><path fill="#00A4EF" d="M1 11h9v9H1z"/><path fill="#FFB900" d="M11 11h9v9h-9z"/></svg>
+  ) },
+];
+
+/** Google / Microsoft buttons — each appears only once its provider is switched on in Supabase Auth. */
+function SocialButtons({ onError }: { onError: (m: string) => void }) {
+  const [on, setOn] = useState<Provider[]>([]);
+  useEffect(() => {
+    let live = true;
+    fetch(`${import.meta.env.VITE_SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY } })
+      .then((r) => r.json())
+      .then((s) => { if (live) setOn(PROVIDERS.map((p) => p.id).filter((id) => s?.external?.[id])); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, []);
+  if (!on.length) return null;
+  async function go(provider: Provider) {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider, options: { redirectTo: appUrl(), scopes: provider === 'azure' ? 'openid email profile' : undefined },
+    });
+    if (error) onError(errorMessage(error));
+  }
+  return (
+    <div className="social" data-testid="social-login">
+      <div className="or"><span>or</span></div>
+      {PROVIDERS.filter((p) => on.includes(p.id)).map((p) => (
+        <button key={p.id} type="button" className="btn block xl social-btn" onClick={() => go(p.id)} data-testid={`login-${p.id}`}>
+          {p.mark}<span>{p.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** An email link that failed (expired, already used) lands here as ?link_error=<code>. */
+function linkErrorMessage(code: string | null): string | null {
+  if (!code) return null;
+  if (code === 'otp_expired') return 'That email link has expired. Sign in below — if your email isn\u2019t confirmed yet, you can get a new link.';
+  return 'That sign-in link didn\u2019t work. Please try again.';
+}
+
 /** Only same-site paths, so a crafted ?next= can't send people to another website. */
 function safeNext(next: string | null): string {
   return next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next : '/';
@@ -73,21 +120,33 @@ export function LoginPage() {
   const [email, setEmail] = useState(params.get('u') ?? '');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(linkErrorMessage(params.get('link_error')));
   const [sent, setSent] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState(false);
+
+  async function resendConfirm() {
+    setBusy(true); setError(null);
+    const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: appUrl() } });
+    setBusy(false);
+    if (error) { setError(errorMessage(error)); return; }
+    setUnconfirmed(false);
+    setSent(`New link sent to ${email.trim()}. Open it within an hour (check Spam too), then sign in.`);
+  }
 
   if (session) return <Navigate to={safeNext(params.get('next'))} replace />;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    setUnconfirmed(false);
     setBusy(true);
     try {
       if (mode === 'signin') {
         const { error } = await supabase.auth.signInWithPassword({ email: loginEmail(email), password });
         if (error) {
           if (isUsername(email) && /Invalid login credentials/i.test(error.message)) throw new Error('Username or password is incorrect');
+          if (error.code === 'email_not_confirmed' || /Email not confirmed/i.test(error.message)) setUnconfirmed(true);
           throw error;
         }
       } else if (mode === 'signup') {
@@ -106,7 +165,10 @@ export function LoginPage() {
         setSent(`If ${email.trim()} has an account, a reset link is on its way.`);
       }
     } catch (err) {
-      setError(errorMessage(err));
+      const e = err as { code?: string; message?: string };
+      if (mode === 'reset' && (e?.code === 'over_email_send_rate_limit' || /only request this after|rate limit/i.test(e?.message ?? ''))) {
+        setError('A reset link was just sent. Check your email (and Spam), or wait a minute to ask again.');
+      } else setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -156,11 +218,15 @@ export function LoginPage() {
           </div>
           {mode === 'signup' && <p className="g-note">Use at least 8 characters.</p>}
           {error && <Notice tone="bad">{error}</Notice>}
+          {unconfirmed && mode === 'signin' && (
+            <button type="button" className="btn block" onClick={resendConfirm} disabled={busy} data-testid="resend-confirm">Send a new confirmation link</button>
+          )}
           <button className="btn primary block xl" disabled={busy || !ready}>
             {busy ? <span className="spinner" /> : <span key={action} className="swap">{action}</span>}
           </button>
         </form>
       )}
+      {!closed && !sent && mode !== 'reset' && <SocialButtons onError={setError} />}
 
       {mode === 'signin' && !sent && (
         <button type="button" className="text-link" onClick={() => { setMode('reset'); setError(null); }}>Forgot password?</button>
@@ -218,6 +284,7 @@ function StaffNoAccess() {
 }
 
 function SetupCentreForm() {
+  const { session } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [name, setName] = useState('');
@@ -225,6 +292,10 @@ function SetupCentreForm() {
   const [city, setCity] = useState('');
   const create = useMutation({
     mutationFn: async () => {
+      // Google / Microsoft sign-ups carry the person's name as full_name; keep it as the owner's display name.
+      const meta = session?.user.user_metadata ?? {};
+      const fromProvider = (meta.full_name || meta.name || '').trim();
+      if (!meta.display_name && fromProvider) await supabase.auth.updateUser({ data: { display_name: fromProvider } });
       const id = await rpc<string>('create_centre', { p_name: name.trim(), p_phone: phone || null, p_city: city || null });
       const { data, error } = await supabase.from('centres').select('slug').eq('id', id).single();
       if (error) throw error;

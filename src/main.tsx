@@ -85,7 +85,12 @@ function Root() {
   const { session, loading, recovering } = useAuth();
   if (loading) return <Splash />;
   if (recovering) return <SetNewPassword />;
-  if (!session) return <LandingPage />;
+  if (!session) {
+    // A failed email link comes back as #error=…&error_code=…; send it to sign-in with a plain explanation.
+    const h = new URLSearchParams(window.location.hash.slice(1));
+    if (h.get('error')) return <Navigate to={`/login?link_error=${encodeURIComponent(h.get('error_code') ?? h.get('error') ?? '')}`} replace />;
+    return <LandingPage />;
+  }
   return <Home />;
 }
 
