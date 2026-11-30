@@ -99,7 +99,13 @@ function CentreStep({ onNext }: { onNext: () => void }) {
 
 /* 2 ── What's in your arena */
 type Pick = { count: number; price: string };
-type Custom = { name: string; kind: Activity['kind']; price: string; count: number };
+type Custom = { name: string; kind: Activity['kind']; price: string; count: number; from?: Activity };
+// An activity that is already set up keeps its own rules (minimum time, players, add-ons): only the price on this screen changes.
+const keepCard = (a: Activity | undefined, fallback: CatalogueItem['card']): CatalogueItem['card'] => {
+  const r = a?.rate_card;
+  return r ? { billing_mode: r.billing_mode, price_paise: r.price_paise, slot_minutes: r.slot_minutes, min_minutes: r.min_minutes, grace_minutes: r.grace_minutes,
+    per_player: r.per_player, included_players: r.included_players, extra_player_paise: r.extra_player_paise } : fallback;
+};
 
 function ItemsStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
   const { centre } = useCentre();
@@ -114,7 +120,11 @@ function ItemsStep({ onBack, onNext }: { onBack: () => void; onNext: () => void 
     return m;
   }, [data]);
   const [picks, setPicks] = useState<Record<string, Pick> | null>(null);
-  const [custom, setCustom] = useState<Custom[]>([]);
+  const [customState, setCustom] = useState<Custom[] | null>(null);
+  // the owner's own items already on the floor (not in the ready-made list) start listed here, so Next keeps them
+  const custom = customState ?? (data?.activities ?? [])
+    .filter((a) => a.active && onFloor.get(a.name.toLowerCase()) && !CATALOGUE.some((c) => c.name.toLowerCase() === a.name.toLowerCase()))
+    .map((a) => ({ name: a.name, kind: a.kind, price: String((a.rate_card?.price_paise ?? 0) / 100), count: onFloor.get(a.name.toLowerCase()) ?? 0, from: a }));
   const [adding, setAdding] = useState<Custom | null>(null);
   // start from what's already on the floor (owner came back to this step), else nothing picked
   const cur = picks ?? Object.fromEntries(CATALOGUE.map((c) => {
@@ -131,15 +141,16 @@ function ItemsStep({ onBack, onNext }: { onBack: () => void; onNext: () => void 
       const items: { item: CatalogueItem; count: number }[] = chosen.map((c) => {
         const paise = parseINR(cur[c.key].price);
         if (paise == null || paise < 0) throw new Error(`Enter a price for ${c.name}`);
-        return { item: { ...c, card: { ...c.card, price_paise: paise } }, count: cur[c.key].count };
+        const a = data?.activities.find((x) => x.name.toLowerCase() === c.name.toLowerCase() && x.active);
+        return { item: { ...c, card: { ...keepCard(a, c.card), price_paise: paise } }, count: cur[c.key].count };
       });
       for (const x of custom) {
         const paise = parseINR(x.price);
         if (paise == null) throw new Error(`Enter a price for ${x.name}`);
         items.push({ count: x.count, item: {
-          key: `custom-${x.name}`, name: x.name.trim(), kind: x.kind, icon: 'circle', color: '#6B7A8F', group: 'other', unit: 'item', units: 'items',
+          key: `custom-${x.name}`, name: x.name.trim(), kind: x.kind, icon: x.from?.icon ?? 'circle', color: x.from?.color ?? '#6B7A8F', group: 'other', unit: 'item', units: 'items',
           size: x.kind === 'track' ? { w: 700, h: 450, shape: 'round' } : { w: 200, h: 120, shape: 'rect' }, capacity: 4,
-          card: { billing_mode: 'per_minute', price_paise: paise, min_minutes: 30, grace_minutes: 5, per_player: false, included_players: 4 },
+          card: { ...keepCard(x.from, { billing_mode: 'per_minute', price_paise: paise, min_minutes: 30, grace_minutes: 5, per_player: false, included_players: 4 }), price_paise: paise },
           itemName: (n) => `${x.name.trim()} ${n}`,
         } });
       }
