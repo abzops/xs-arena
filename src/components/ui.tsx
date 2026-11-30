@@ -65,23 +65,28 @@ export function Sheet({ title, onClose, onClosing, children, instant = false }: 
   const height = () => ref.current?.offsetHeight || 600;
   const openedAt = useRef(performance.now());
 
+  // Pages pass a new onClose on every render (the floor re-renders every second for its timers).
+  // Keep the latest in a ref so `close` never changes; otherwise the focus effect below re-runs,
+  // hands focus back to the button that opened the sheet, and Android closes the keyboard mid-typing.
+  const onCloseRef = useRef(onClose); onCloseRef.current = onClose;
+  const onClosingRef = useRef(onClosing); onClosingRef.current = onClosing;
   const finish = useCallback(() => {
     if (done.current) return;
     done.current = true;
-    onClose();
-  }, [onClose]);
+    onCloseRef.current();
+  }, []);
 
   const close = useCallback((velocity = 0) => {
     if (closeRequested.current) return;
     closeRequested.current = true;
-    onClosing?.(); // Stop microphones and pending input before the exit animation.
+    onClosingRef.current?.(); // Stop microphones and pending input before the exit animation.
     if (physical && spring.current) {
       spring.current.to(height(), SPRING.sheet, { velocity, onRest: finish });
     } else {
       setClosing(true);
       setTimeout(finish, 180);
     }
-  }, [physical, finish, onClosing]);
+  }, [physical, finish]);
 
   // Spring in from below before the first paint.
   useLayoutEffect(() => {
@@ -100,19 +105,22 @@ export function Sheet({ title, onClose, onClosing, children, instant = false }: 
   // Phone Back gesture: close the top sheet instead of leaving the page.
   useEffect(() => sheetHistory.open(() => close()), [close]);
 
+  const closeRef = useRef(close); closeRef.current = close;
+  // Once per sheet: focus handling, Escape, and page scroll lock.
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     const first = ref.current?.querySelector<HTMLElement>('input, select, textarea, button:not([data-close])');
     if (window.matchMedia('(pointer: fine)').matches) first?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeRef.current();
     document.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
     return () => {
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = '';
-      prev?.focus();
+      // give focus back only to a keyboard/mouse user's control, and never steal it from a field typed in elsewhere
+      if (prev?.isConnected && window.matchMedia('(pointer: fine)').matches) prev.focus({ preventScroll: true });
     };
-  }, [close]);
+  }, []);
 
   const onPointerDown = (e: ReactPointerEvent) => {
     if (!physical || !spring.current || e.pointerType === 'mouse' || (e.target as HTMLElement).closest('button')) return;
