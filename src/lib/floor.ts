@@ -24,6 +24,8 @@ export type Resource = {
   id: string; floor_id: string; activity_id: string; name: string; shape: 'rect' | 'round' | 'polygon'; x: number; y: number; w: number; h: number;
   rotation: number; points: [number, number][] | null; capacity: number; online_bookable: boolean; status: 'active' | 'out_of_service';
   session: LiveSession | null;
+  /** Cloth colour of a snooker / pool table; null = the game's usual colour. */
+  cloth?: Cloth | null;
   /** Games installed on this console (owner sets them in Assets). */
   games?: string[];
   /** Open maintenance tickets on this table/console (staff view only). */
@@ -125,3 +127,17 @@ export function defaultSize(a: Activity): { w: number; h: number; capacity: numb
 export function uid() {
   return crypto.randomUUID();
 }
+
+/** Table cloth colours an owner can pick for snooker / pool tables (felt centre, felt edge, cushion). */
+export const CLOTHS = {
+  green: { label: 'Green', felt: ['#2E9E5B', '#1C7A41'], cushion: '#14592F' },
+  blue: { label: 'Blue', felt: ['#2E86C8', '#1B5F98'], cushion: '#164F7E' },
+  red: { label: 'Red', felt: ['#C8443A', '#97271F'], cushion: '#6E1A14' },
+  wine: { label: 'Wine', felt: ['#8E2F4A', '#621A30'], cushion: '#4A1324' },
+  beige: { label: 'Beige', felt: ['#D9C59B', '#B8A072'], cushion: '#8C7650' },
+  black: { label: 'Black', felt: ['#3A3A3F', '#1F1F22'], cushion: '#121214' },
+  purple: { label: 'Purple', felt: ['#7B52C7', '#56349A'], cushion: '#3E2575' },
+  grey: { label: 'Grey', felt: ['#8D939C', '#666C75'], cushion: '#4B5058' },
+} as const;
+export type Cloth = keyof typeof CLOTHS;
+export const CLOTH_KEYS = Object.keys(CLOTHS) as Cloth[];

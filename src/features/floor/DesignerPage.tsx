@@ -1,20 +1,30 @@
 // Floor designer (owner only): draw the hall, drop in tables/consoles/tracks and fixtures, save.
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Copy, Plus, RotateCw, Save, Shapes, Sparkles, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { Check, Copy, PencilLine, Plus, RotateCw, Save, Settings2, Shapes, Sparkles, Trash2, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useBlocker, useSearchParams } from 'react-router';
 import { useCentre } from '../../app/centre';
 import { Empty, Field, Loading, Notice, Segmented, Sheet, useToast } from '../../components/ui';
 import { errorMessage } from '../../lib/errors';
-import { defaultSize, FIXTURE_LABEL, uid, type Activity, type Fixture, type FixtureType, type Floor, type Resource } from '../../lib/floor';
+import { CLOTHS, CLOTH_KEYS, defaultSize, FIXTURE_LABEL, uid, type Activity, type Fixture, type FixtureType, type Floor, type Resource } from '../../lib/floor';
 import { rpc } from '../../lib/supabase';
+import { artKind } from './Art';
 import { FloorMap, type DragKind } from './FloorMap';
+import { PanZoom } from './PanZoom';
 import { useFloorState } from './useFloor';
 import './floor.css';
 
 const SNAP = 10;
 const snap = (v: number) => Math.round(v / SNAP) * SNAP;
 type Draft = { floor: Floor; resources: Resource[] };
+const FIXTURES: FixtureType[] = ['counter', 'entrance', 'cafe', 'toilet', 'wall', 'tv'];
+
+/** Phones and small tablets get the full-screen designer with a bottom toolbar and sheets. */
+function useNarrow(q = '(max-width: 999px)') {
+  const [m, setM] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => { const mq = window.matchMedia(q); const on = () => setM(mq.matches); mq.addEventListener('change', on); return () => mq.removeEventListener('change', on); }, [q]);
+  return m;
+}
 
 export function DesignerPage() {
   const { centre } = useCentre();
@@ -30,6 +40,25 @@ export function DesignerPage() {
   const [quick, setQuick] = useState(!!preset);
   const qc = useQueryClient();
   const toast = useToast();
+  const phone = useNarrow();
+  const touch = useMemo(() => window.matchMedia('(pointer: coarse)').matches, []);
+  const [sheet, setSheet] = useState<null | 'add' | 'edit'>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const [stageH, setStageH] = useState<number | null>(null);
+
+  // phone: the bottom app tabs give way to the designer's own toolbar, and the map fills the rest of the screen
+  useEffect(() => {
+    if (!phone) return;
+    document.body.classList.add('designer-open');
+    return () => document.body.classList.remove('designer-open');
+  }, [phone]);
+  useLayoutEffect(() => {
+    if (!phone) { setStageH(null); return; }
+    const fit = () => { const el = stage.current; if (!el) return; const top = el.getBoundingClientRect().top + window.scrollY; setStageH(Math.max(280, window.innerHeight - top - 112)); };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [phone, state.isPending, sel, editOutline]);
 
   const data = state.data;
   const floors = data?.floors ?? [];
@@ -42,7 +71,8 @@ export function DesignerPage() {
     setDraft({ floor: structuredClone(current), resources: structuredClone(data.resources.filter((r) => r.floor_id === current.id)) });
   }, [data, current, dirty]);
 
-  const blocker = useBlocker(dirty);
+  // only leaving the page asks; a sheet's own Back entry (same address) must not, or the router reloads the page
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
   useEffect(() => {
     if (blocker.state === 'blocked') { if (window.confirm('Leave without saving the floor?')) blocker.proceed(); else blocker.reset(); }
   }, [blocker]);
@@ -62,7 +92,7 @@ export function DesignerPage() {
           outline: draft.floor.outline, fixtures: draft.floor.fixtures,
           resources: draft.resources.map((r) => ({
             id: r.id, activity_id: r.activity_id, name: r.name.trim(), shape: r.shape, x: r.x, y: r.y, w: r.w, h: r.h, rotation: r.rotation,
-            points: r.points, capacity: r.capacity, online_bookable: r.online_bookable, status: r.status,
+            points: r.points, capacity: r.capacity, online_bookable: r.online_bookable, status: r.status, cloth: r.cloth ?? null,
           })),
         },
       });
@@ -137,13 +167,54 @@ export function DesignerPage() {
   const selFix = sel?.kind === 'fixture' ? draft.floor.fixtures.find((f) => f.id === sel.id) : undefined;
   const live = (id: string) => !!data?.resources.find((r) => r.id === id)?.session;
 
+  const duplicate = (r: Resource) => {
+    const a = activities.find((x) => x.id === r.activity_id); if (!a) return; const id = uid();
+    update((d) => d.resources.push({ ...r, id, name: nextName(a), x: r.x + 40, y: r.y + 40, session: null })); setSel({ id, kind: 'resource' });
+  };
+  const removeRes = (id: string) => { update((d) => { d.resources = d.resources.filter((x) => x.id !== id); }); setSel(null); setSheet(null); };
+  const removeFix = (id: string) => { update((d) => { d.floor.fixtures = d.floor.fixtures.filter((x) => x.id !== id); }); setSel(null); setSheet(null); };
+  const turn = (deg: number) => update((d) => {
+    const o = sel?.kind === 'resource' ? d.resources.find((x) => x.id === sel.id) : d.floor.fixtures.find((x) => x.id === sel?.id);
+    if (o) o.rotation = (o.rotation + deg) % 360;
+  });
+
+  const inspector = selRes ? (
+    <ResourceInspector r={selRes} activities={activities} live={live(selRes.id)}
+      onChange={(patch) => update((d) => { Object.assign(d.resources.find((x) => x.id === selRes.id)!, patch); })}
+      onDuplicate={() => duplicate(selRes)} onDelete={() => removeRes(selRes.id)} />
+  ) : selFix ? (
+    <FixtureInspector f={selFix} onChange={(patch) => update((d) => { Object.assign(d.floor.fixtures.find((x) => x.id === selFix.id)!, patch); })}
+      onDelete={() => removeFix(selFix.id)} />
+  ) : (
+    <HallInspector floor={draft.floor} editOutline={editOutline} setEditOutline={(v) => { setEditOutline(v); if (v && phone) setSheet(null); }}
+      onChange={(patch) => update((d) => { Object.assign(d.floor, patch); })} count={draft.resources.length} />
+  );
+  const palette = (pick: () => void) => (
+    <div className="palette">
+      {activities.map((a) => (
+        <button key={a.id} className="btn small" onClick={() => { addResource(a); pick(); }}><span className="dot" style={{ background: a.color }} /> {a.name}</button>
+      ))}
+      {FIXTURES.map((t) => (
+        <button key={t} className="btn small ghost" onClick={() => { addFixture(t); pick(); }}><Shapes size={14} /> {FIXTURE_LABEL[t]}</button>
+      ))}
+    </div>
+  );
+  // resize handles stay about finger-sized on screen whatever the zoom
+  const vbW = draft.floor.width + 80, vbH = draft.floor.height + 80;
+  const handleSize = (z: number, w: number, h: number) => {
+    if (!w || !h) return 44;
+    const unitsPerPx = Math.max(vbW / w, vbH / h) / z;
+    return Math.round(Math.max(20, Math.min(400, (touch ? 40 : 24) * unitsPerPx)));
+  };
+  const selName = selRes ? (selRes.name || 'Item') : selFix ? (selFix.label || FIXTURE_LABEL[selFix.type]) : '';
+
   return (
-    <div className="designer">
+    <div className={`designer ${phone ? 'designer-phone' : ''}`}>
       <div className="page-head">
         <h1>Floor designer</h1>
         <div className="row">
-          <button className="btn" onClick={() => setQuick(true)}><Sparkles size={18} /> <span className="btn-text">Quick layout</span></button>
-          <button className="btn primary" disabled={!dirty || save.isPending} onClick={() => save.mutate()}><Save size={18} /> {save.isPending ? 'Saving…' : dirty ? 'Save floor' : 'Saved'}</button>
+          {!phone && <button className="btn" onClick={() => setQuick(true)}><Sparkles size={18} /> <span className="btn-text">Quick layout</span></button>}
+          <button className="btn primary" data-testid="designer-save" disabled={!dirty || save.isPending} onClick={() => save.mutate()}><Save size={18} /> {save.isPending ? 'Saving…' : dirty ? (phone ? 'Save' : 'Save floor') : 'Saved'}</button>
         </div>
       </div>
       {save.error && <Notice tone="bad">{errorMessage(save.error)}</Notice>}
@@ -156,45 +227,74 @@ export function DesignerPage() {
         <button className="chip" disabled={addFloor.isPending} onClick={() => { if (!dirty || window.confirm('Add a hall without saving this one?')) addFloor.mutate(); }}><Plus size={14} /> Hall</button>
       </div>
 
-      <div className="card stack">
-        <span className="muted" style={{ fontSize: 'var(--t-sm)' }}>Tap to add, then drag into place. Drag the corner square to resize.</span>
-        <div className="palette">
-          {activities.map((a) => (
-            <button key={a.id} className="btn small" onClick={() => addResource(a)}><span className="dot" style={{ background: a.color }} /> {a.name}</button>
-          ))}
-          {(['counter', 'entrance', 'cafe', 'toilet', 'wall', 'tv'] as FixtureType[]).map((t) => (
-            <button key={t} className="btn small ghost" onClick={() => addFixture(t)}><Shapes size={14} /> {FIXTURE_LABEL[t]}</button>
-          ))}
+      {!phone && (
+        <div className="card stack">
+          <span className="muted" style={{ fontSize: 'var(--t-sm)' }}>Tap to add, then drag into place. Drag the corner square to resize. Scroll or use + / − to zoom; drag empty floor to move around.</span>
+          {palette(() => {})}
         </div>
-      </div>
+      )}
 
       <div className="designer-body">
-        <div className="designer-stage">
-          <FloorMap floor={draft.floor} resources={draft.resources} activities={data?.activities ?? []} mode="design"
-            selectedId={sel?.id} onSelect={(id, kind) => setSel(id ? { id, kind: kind ?? 'resource' } : null)}
-            editOutline={editOutline} onDrag={onDrag} onDragEnd={onDragEnd} />
+        <div ref={stage} className="designer-stage" style={stageH ? { height: stageH } : undefined}>
+          <PanZoom resetKey={draft.floor.id}>
+            {(z, w, h) => (
+              <FloorMap floor={draft.floor} resources={draft.resources} activities={data?.activities ?? []} mode="design"
+                selectedId={sel?.id} onSelect={(id, kind) => setSel(id ? { id, kind: kind ?? 'resource' } : null)}
+                editOutline={editOutline} onDrag={onDrag} onDragEnd={onDragEnd} handle={handleSize(z, w, h)} />
+            )}
+          </PanZoom>
         </div>
-
-        <aside className="inspector card">
-          {selRes ? (
-            <ResourceInspector r={selRes} activities={activities} live={live(selRes.id)}
-              onChange={(patch) => update((d) => { Object.assign(d.resources.find((x) => x.id === selRes.id)!, patch); })}
-              onDuplicate={() => { const a = activities.find((x) => x.id === selRes.activity_id); if (!a) return; const id = uid();
-                update((d) => d.resources.push({ ...selRes, id, name: nextName(a), x: selRes.x + 40, y: selRes.y + 40, session: null })); setSel({ id, kind: 'resource' }); }}
-              onDelete={() => { update((d) => { d.resources = d.resources.filter((x) => x.id !== selRes.id); }); setSel(null); }} />
-          ) : selFix ? (
-            <FixtureInspector f={selFix} onChange={(patch) => update((d) => { Object.assign(d.floor.fixtures.find((x) => x.id === selFix.id)!, patch); })}
-              onDelete={() => { update((d) => { d.floor.fixtures = d.floor.fixtures.filter((x) => x.id !== selFix.id); }); setSel(null); }} />
-          ) : (
-            <HallInspector floor={draft.floor} editOutline={editOutline} setEditOutline={setEditOutline}
-              onChange={(patch) => update((d) => { Object.assign(d.floor, patch); })} count={draft.resources.length} />
-          )}
-        </aside>
+        {!phone && <aside className="inspector card">{inspector}</aside>}
       </div>
+
+      {phone && (
+        <div className="designer-bar" role="toolbar" aria-label="Floor designer tools">
+          {editOutline ? (
+            <>
+              <span className="db-title">Drag the corners to match your hall</span>
+              <button className="btn primary small" onClick={() => setEditOutline(false)}><Check size={16} /> Done</button>
+            </>
+          ) : sel && (selRes || selFix) ? (
+            <>
+              <div className="db-head">
+                <span className="db-title">{selName}</span>
+                <button className="db-close" aria-label="Clear selection" onClick={() => setSel(null)}><X size={18} /></button>
+              </div>
+              <button className="db-btn" onClick={() => turn(90)}><RotateCw size={20} /><span>Turn</span></button>
+              {selRes && <button className="db-btn" onClick={() => duplicate(selRes)}><Copy size={20} /><span>Copy</span></button>}
+              <button className="db-btn" onClick={() => setSheet('edit')} data-testid="designer-edit"><PencilLine size={20} /><span>{selRes && isTable(selRes, activities) ? 'Edit colour' : 'Edit'}</span></button>
+              {!(selRes && live(selRes.id)) && <button className="db-btn danger" onClick={() => (selRes ? removeRes(selRes.id) : removeFix(selFix!.id))}><Trash2 size={20} /><span>Remove</span></button>}
+            </>
+          ) : (
+            <>
+              <button className="db-btn primary" onClick={() => setSheet('add')} data-testid="designer-add"><Plus size={22} /><span>Add item</span></button>
+              <button className="db-btn" onClick={() => setSheet('edit')}><Settings2 size={20} /><span>Hall</span></button>
+              <button className="db-btn" onClick={() => setQuick(true)}><Sparkles size={20} /><span>Quick layout</span></button>
+            </>
+          )}
+        </div>
+      )}
+      {phone && sheet === 'add' && (
+        <Sheet title="Add to the floor" onClose={() => setSheet(null)}>
+          <div className="stack">
+            <span className="muted" style={{ fontSize: 'var(--t-sm)' }}>Pick one. It lands near the top-left; drag it into place. Pinch to zoom.</span>
+            {palette(() => setSheet(null))}
+          </div>
+        </Sheet>
+      )}
+      {phone && sheet === 'edit' && <Sheet title={selName || 'Hall settings'} onClose={() => setSheet(null)}>{inspector}</Sheet>}
       {quick && <QuickLayout activities={activities} floor={draft.floor} preset={preset} onClose={() => setQuick(false)}
         onApply={(resources) => { update((d) => { d.resources = [...d.resources.filter((r) => live(r.id)), ...resources]; }); setQuick(false); setSel(null); }} />}
     </div>
   );
+}
+
+function defaultCloth(r: Resource, activities: Activity[]) {
+  return artKind(activities.find((a) => a.id === r.activity_id)) === 'snooker' ? 'green' as const : 'blue' as const;
+}
+function isTable(r: Resource, activities: Activity[]) {
+  const k = artKind(activities.find((a) => a.id === r.activity_id));
+  return k === 'snooker' || k === 'pool';
 }
 
 function type(o: unknown) { return (o as Fixture).type === 'wall'; }
@@ -256,6 +356,19 @@ function ResourceInspector({ r, activities, live, onChange, onDuplicate, onDelet
           <option value="rect">Rectangle</option><option value="round">Round / oval</option></select></Field>
         <Field label="Max players"><input className="input num" inputMode="numeric" value={r.capacity} onChange={(e) => onChange({ capacity: Math.max(1, Math.min(50, Number(e.target.value) || 1)) })} /></Field>
       </div>
+      {isTable(r, activities) && (
+        <div className="field">
+          <span>Table cloth</span>
+          <div className="cloth-row" role="radiogroup" aria-label="Table cloth colour">
+            {CLOTH_KEYS.map((k) => (
+              <button key={k} type="button" role="radio" aria-checked={(r.cloth ?? defaultCloth(r, activities)) === k} aria-label={CLOTHS[k].label} title={CLOTHS[k].label}
+                className="cloth-swatch" style={{ background: `linear-gradient(135deg, ${CLOTHS[k].felt[0]}, ${CLOTHS[k].felt[1]})`, borderColor: CLOTHS[k].cushion }}
+                onClick={() => onChange({ cloth: k })} data-testid={`cloth-${k}`} />
+            ))}
+          </div>
+          <span className="muted" style={{ fontSize: 'var(--t-sm)' }}>{CLOTHS[r.cloth ?? defaultCloth(r, activities)].label}{r.cloth ? '' : ' (standard)'}</span>
+        </div>
+      )}
       <div className="row">
         <button className="btn small" onClick={() => onChange({ rotation: (r.rotation + 90) % 360 })}><RotateCw size={14} /> Turn 90°</button>
         <button className="btn small" onClick={() => onChange({ rotation: (r.rotation + 15) % 360 })}>+15°</button>

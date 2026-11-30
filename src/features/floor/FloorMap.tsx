@@ -14,7 +14,7 @@ export type DragKind = { kind: 'resource' | 'fixture'; id: string; handle: 'move
 
 export function FloorMap({
   floor, resources, activities, mode, selectedId, onSelect, snapshotAt = 0, now = 0, showMoney = true, showNames = true,
-  editOutline = false, onDrag, onDragEnd, children, className, busyText, highlight,
+  editOutline = false, onDrag, onDragEnd, children, className, busyText, highlight, handle = 44,
 }: {
   floor: Floor; resources: Resource[]; activities: Activity[]; mode: Mode; selectedId?: string | null;
   onSelect?: (id: string | null, kind?: 'resource' | 'fixture') => void; snapshotAt?: number; now?: number; showMoney?: boolean; showNames?: boolean;
@@ -22,10 +22,14 @@ export function FloorMap({
   children?: ReactNode; className?: string;
   /** Public views: show this instead of a timer on busy items (e.g. "Busy"). */ busyText?: string;
   /** Public views: fade items that aren't this activity. */ highlight?: string | null;
+  /** Designer: size of the resize / corner handles in map units (bigger when zoomed out on a phone). */ handle?: number;
 }) {
   const svg = useRef<SVGSVGElement>(null);
   const p = `fm${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const drag = useRef<{ d: DragKind; sx: number; sy: number; moved: boolean } | null>(null);
+  // a tap on empty floor clears the selection; a drag there (panning the zoomed map) does not
+  const bgTap = useRef<{ x: number; y: number } | null>(null);
+  const hs = handle, hh = handle / 2;
   const act = (id: string) => activities.find((a) => a.id === id);
   const pad = 40;
   const vb = `${-pad} ${-pad} ${floor.width + pad * 2} ${floor.height + pad * 2}`;
@@ -60,13 +64,19 @@ export function FloorMap({
 
   return (
     <svg ref={svg} className={`floor-map fm-${mode} ${className ?? ''}`} viewBox={vb} preserveAspectRatio="xMidYMid meet"
-      onPointerMove={move} onPointerUp={end} onPointerCancel={end} onPointerDown={() => onSelect?.(null)} role="img" aria-label={`${floor.name} floor plan`}>
+      onPointerMove={move} onPointerCancel={() => { bgTap.current = null; end(); }}
+      onPointerDown={(e) => { bgTap.current = { x: e.clientX, y: e.clientY }; }}
+      onPointerUp={(e) => {
+        const t = bgTap.current; bgTap.current = null;
+        if (t && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 8) onSelect?.(null);
+        end();
+      }} role="img" aria-label={`${floor.name} floor plan`}>
       <ArtDefs p={p} />
       <polygon className="fm-hall-shadow" points={outline.map((q) => q.join(',')).join(' ')} transform="translate(0 10)" />
       <polygon className="fm-hall" points={outline.map((q) => q.join(',')).join(' ')} style={{ fill: `url(#${p}-planks)` }} />
       {mode === 'design' && <Grid w={floor.width} h={floor.height} />}
       {floor.fixtures.map((f) => <FixtureShape key={f.id} f={f} selected={selectedId === f.id} onDown={start({ kind: 'fixture', id: f.id, handle: 'move' })}
-        onResize={start({ kind: 'fixture', id: f.id, handle: 'resize' })} design={mode === 'design'} />)}
+        onResize={start({ kind: 'fixture', id: f.id, handle: 'resize' })} design={mode === 'design'} hs={hs} />)}
       {resources.map((r) => {
         const a = act(r.activity_id);
         const s = r.session;
@@ -110,14 +120,14 @@ export function FloorMap({
               })}
             </g>
             {design && sel && (
-              <rect x={r.x + r.w - 22} y={r.y + r.h - 22} width={44} height={44} rx={10} className="fm-handle"
+              <rect x={r.x + r.w - hh} y={r.y + r.h - hh} width={hs} height={hs} rx={hs * 0.23} className="fm-handle"
                 onPointerDown={start({ kind: 'resource', id: r.id, handle: 'resize' })} aria-label="Resize" />
             )}
           </g>
         );
       })}
       {mode === 'design' && editOutline && outline.map(([x, y], i) => (
-        <circle key={i} cx={x} cy={y} r={22} className="fm-vertex" onPointerDown={start({ kind: 'vertex', index: i, handle: 'move' })} />
+        <circle key={i} cx={x} cy={y} r={hh} className="fm-vertex" onPointerDown={start({ kind: 'vertex', index: i, handle: 'move' })} />
       ))}
       {children}
     </svg>
@@ -131,7 +141,7 @@ function Grid({ w, h }: { w: number; h: number }) {
   return <g className="fm-grid">{lines}</g>;
 }
 
-function FixtureShape({ f, selected, onDown, onResize, design }: { f: Fixture; selected: boolean; onDown: (e: RPE) => void; onResize: (e: RPE) => void; design: boolean }) {
+function FixtureShape({ f, selected, onDown, onResize, design, hs }: { f: Fixture; selected: boolean; onDown: (e: RPE) => void; onResize: (e: RPE) => void; design: boolean; hs: number }) {
   const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
   const fs = Math.max(16, Math.min(f.w, f.h) * 0.3);
   return (
@@ -142,7 +152,7 @@ function FixtureShape({ f, selected, onDown, onResize, design }: { f: Fixture; s
           {f.label || FIXTURE_LABEL[f.type]}
         </text>
       )}
-      {design && selected && <rect x={f.x + f.w - 22} y={f.y + f.h - 22} width={44} height={44} rx={10} className="fm-handle" onPointerDown={onResize} />}
+      {design && selected && <rect x={f.x + f.w - hs / 2} y={f.y + f.h - hs / 2} width={hs} height={hs} rx={hs * 0.23} className="fm-handle" onPointerDown={onResize} />}
     </g>
   );
 }

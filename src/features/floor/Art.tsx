@@ -1,7 +1,7 @@
 // Realistic top-down drawings for floor items: snooker / pool tables, console stations, RC tracks.
 // Everything is drawn inside the item's box (x, y, w, h) so the designer, live floor, booking page and TV all match.
 import type { ReactNode } from 'react';
-import type { Activity, Resource } from '../../lib/floor';
+import { CLOTHS, CLOTH_KEYS, type Activity, type Cloth, type Resource } from '../../lib/floor';
 
 export type ArtKind = 'snooker' | 'pool' | 'console' | 'drift' | 'offroad' | 'generic';
 
@@ -28,12 +28,11 @@ export function ArtDefs({ p }: { p: string }) {
       <linearGradient id={`${p}-wood`} x1="0" y1="0" x2="1" y2="1">
         <stop offset="0" stopColor="#8A5530" /><stop offset=".5" stopColor="#6E3F1F" /><stop offset="1" stopColor="#5A3218" />
       </linearGradient>
-      <radialGradient id={`${p}-felt-snooker`} cx=".5" cy=".5" r=".7">
-        <stop offset="0" stopColor="#2E9E5B" /><stop offset="1" stopColor="#1C7A41" />
-      </radialGradient>
-      <radialGradient id={`${p}-felt-pool`} cx=".5" cy=".5" r=".7">
-        <stop offset="0" stopColor="#2E86C8" /><stop offset="1" stopColor="#1B5F98" />
-      </radialGradient>
+      {CLOTH_KEYS.map((k) => (
+        <radialGradient key={k} id={`${p}-felt-${k}`} cx=".5" cy=".5" r=".7">
+          <stop offset="0" stopColor={CLOTHS[k].felt[0]} /><stop offset="1" stopColor={CLOTHS[k].felt[1]} />
+        </radialGradient>
+      ))}
       <radialGradient id={`${p}-ball`} cx=".35" cy=".3" r=".75">
         <stop offset="0" stopColor="#fff" stopOpacity=".85" /><stop offset=".35" stopColor="#fff" stopOpacity="0" />
       </radialGradient>
@@ -68,6 +67,8 @@ function Ball({ x, y, r, fill, p, stripe }: { x: number; y: number; r: number; f
 
 function Table({ r, kind, busy, p }: { r: Resource; kind: 'snooker' | 'pool'; busy: boolean; p: string }) {
   const { x, y, w, h } = r;
+  const cloth: Cloth = r.cloth && r.cloth in CLOTHS ? r.cloth : kind === 'snooker' ? 'green' : 'blue';
+  const light = cloth === 'beige' || cloth === 'grey';   // pale cloth: markings drawn dark
   const t = Math.min(w, h) * 0.1;                      // rail width
   const fx = x + t, fy = y + t, fw = w - 2 * t, fh = h - 2 * t;
   const pr = t * 0.5;                                   // pocket radius
@@ -100,10 +101,10 @@ function Table({ r, kind, busy, p }: { r: Resource; kind: 'snooker' | 'pool'; bu
       <g className="fm-art">
         <rect x={x + 4} y={y + 6} width={w} height={h} rx={t * 0.7} className="fm-shadow" />
         <rect x={x} y={y} width={w} height={h} rx={t * 0.7} fill={`url(#${p}-wood)`} />
-        <rect x={fx - t * 0.18} y={fy - t * 0.18} width={fw + t * 0.36} height={fh + t * 0.36} rx={t * 0.2} fill="#14592F" />
-        <rect x={fx} y={fy} width={fw} height={fh} rx={t * 0.12} fill={`url(#${p}-felt-snooker)`} />
-        <line x1={baulk} y1={fy} x2={baulk} y2={fy + fh} className="fm-felt-line" />
-        <path d={`M${baulk} ${cy - fh * 0.17} A ${fh * 0.17} ${fh * 0.17} 0 0 0 ${baulk} ${cy + fh * 0.17}`} className="fm-felt-line" />
+        <rect x={fx - t * 0.18} y={fy - t * 0.18} width={fw + t * 0.36} height={fh + t * 0.36} rx={t * 0.2} fill={CLOTHS[cloth].cushion} />
+        <rect x={fx} y={fy} width={fw} height={fh} rx={t * 0.12} fill={`url(#${p}-felt-${cloth})`} />
+        <line x1={baulk} y1={fy} x2={baulk} y2={fy + fh} className={light ? 'fm-felt-line dark' : 'fm-felt-line'} />
+        <path d={`M${baulk} ${cy - fh * 0.17} A ${fh * 0.17} ${fh * 0.17} 0 0 0 ${baulk} ${cy + fh * 0.17}`} className={light ? 'fm-felt-line dark' : 'fm-felt-line'} />
         {pockets.map(([px, py], i) => <circle key={i} cx={px} cy={py} r={pr} fill="#0B0B0B" />)}
         {sights}
         {balls}
@@ -129,10 +130,10 @@ function Table({ r, kind, busy, p }: { r: Resource; kind: 'snooker' | 'pool'; bu
     <g className="fm-art">
       <rect x={x + 4} y={y + 6} width={w} height={h} rx={t * 0.7} className="fm-shadow" />
       <rect x={x} y={y} width={w} height={h} rx={t * 0.7} fill={`url(#${p}-wood)`} />
-      <rect x={fx - t * 0.18} y={fy - t * 0.18} width={fw + t * 0.36} height={fh + t * 0.36} rx={t * 0.2} fill="#164F7E" />
-      <rect x={fx} y={fy} width={fw} height={fh} rx={t * 0.12} fill={`url(#${p}-felt-pool)`} />
-      <circle cx={fx + fw * 0.25} cy={cy} r={br * 0.35} className="fm-spot" />
-      <circle cx={fx + fw * 0.72} cy={cy} r={br * 0.35} className="fm-spot" />
+      <rect x={fx - t * 0.18} y={fy - t * 0.18} width={fw + t * 0.36} height={fh + t * 0.36} rx={t * 0.2} fill={CLOTHS[cloth].cushion} />
+      <rect x={fx} y={fy} width={fw} height={fh} rx={t * 0.12} fill={`url(#${p}-felt-${cloth})`} />
+      <circle cx={fx + fw * 0.25} cy={cy} r={br * 0.35} className={light ? 'fm-spot dark' : 'fm-spot'} />
+      <circle cx={fx + fw * 0.72} cy={cy} r={br * 0.35} className={light ? 'fm-spot dark' : 'fm-spot'} />
       {pockets.map(([px, py], i) => <circle key={i} cx={px} cy={py} r={pr} fill="#0B0B0B" />)}
       {sights}
       {balls}

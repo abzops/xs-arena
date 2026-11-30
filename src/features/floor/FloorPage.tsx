@@ -128,16 +128,25 @@ export function FloorPage() {
           <Legend />
         </>
       ) : (
-        <div className="stack lg">
-          {data.activities.filter((a) => data.resources.some((r) => r.activity_id === a.id)).map((a) => (
-            <section key={a.id} className="res-group">
-              <h2>{a.name} <span className="muted" style={{ fontWeight: 400, fontSize: 'var(--t-sm)' }}>{priceSummary(a.rate_card)}</span></h2>
-              <div className="res-list">
-                {data.resources.filter((r) => r.activity_id === a.id).map((r) => <ResCard key={r.id} r={r} snapshotAt={state.snapshotAt} now={now} onOpen={() => setOpen(r.id)}
-                  freeUntil={a.free_until ? formatTime(a.free_until, centre.timezone) : null} />)}
-              </div>
-            </section>
-          ))}
+        <div className="slot-groups">
+          {data.activities.filter((a) => data.resources.some((r) => r.activity_id === a.id)).map((a) => {
+            const items = data.resources.filter((r) => r.activity_id === a.id);
+            const free = items.filter((r) => toneOf(r, 0) === 'free').length;
+            return (
+              <section key={a.id} className="slot-group" aria-label={a.name}>
+                <header>
+                  <span className="sg-dot" style={{ background: a.color }} />
+                  <b>{a.name}</b>
+                  <span className={`sg-free ${free ? 'ok' : ''}`}>{free ? `${free} of ${items.length} free` : 'All busy'}</span>
+                  <span className="sg-price muted">{priceSummary(a.rate_card)}</span>
+                </header>
+                <div className="slot-grid">
+                  {items.map((r) => <SlotTile key={r.id} r={r} a={a} snapshotAt={state.snapshotAt} now={now} onOpen={() => setOpen(r.id)} />)}
+                </div>
+                {a.free_until && free > 0 && <span className="muted sg-note">Free until {formatTime(a.free_until, centre.timezone)}</span>}
+              </section>
+            );
+          })}
         </div>
       )}
 
@@ -195,18 +204,23 @@ function Legend() {
   return <div className="floor-legend">{items.map(([t, l]) => <span key={t}><i style={{ background: TONE_FILL[t] }} />{l}</span>)}</div>;
 }
 
-function ResCard({ r, snapshotAt, now, onOpen, freeUntil }: { r: Resource; snapshotAt: number; now: number; onOpen: () => void; freeUntil?: string | null }) {
+/** One small tile per table / console, like a time-slot picker: big number, status underneath. */
+function SlotTile({ r, a, snapshotAt, now, onOpen }: { r: Resource; a: Activity; snapshotAt: number; now: number; onOpen: () => void }) {
   const s = r.session;
   const played = s ? playedSeconds(s, snapshotAt, now) : 0;
   const tone = toneOf(r, played);
+  // "English Pool 3" under the English Pool heading → "3"; "PS5 #2" → "2"; anything else keeps its full name
+  const rest = r.name.toLowerCase().startsWith(a.name.toLowerCase()) ? r.name.slice(a.name.length).replace(/^[\s#:-]+/, '').trim() : '';
+  const label = rest && rest.length <= 6 && /\d/.test(rest) ? rest : r.name;
+  const left = s?.planned_minutes ? s.planned_minutes * 60 - played : null;
+  const status = tone === 'off' ? 'Off' : !s ? 'Free' : s.status === 'paused' ? 'Paused'
+    : left != null ? (left >= 0 ? `${timerText(s, played)} left` : `${timerText(s, played)} over`) : timerText(s, played);
   return (
-    <button className={`res-card tone-${tone}`} style={{ background: TONE_FILL[tone] }} onClick={onOpen} aria-label={`${r.name}, ${TONE_LABEL[tone]}`}>
-      <span className="rc-top"><span>{r.name}</span><span>{tone === 'free' ? '' : s ? (s.planned_minutes ? (s.planned_minutes * 60 - played >= 0 ? 'Time left' : 'Over time') : 'Played') : TONE_LABEL[tone]}</span></span>
-      <span className="rc-timer">{tone === 'off' ? '—' : s ? timerText(s, played) : 'Free'}</span>
-      <span className="rc-sub">
-        <span>{s ? [s.customer?.name?.split(' ')[0], `${s.players} pl`].filter(Boolean).join(' · ') : freeUntil ? `Free until ${freeUntil}` : `Up to ${r.capacity} players`}</span>
-        <span className="num">{s?.cost_paise != null ? formatINR(s.cost_paise) : ''}</span>
-      </span>
+    <button className={`slot tone-${tone} ${label === r.name ? 'long' : ''}`} style={{ ['--tone' as string]: TONE_FILL[tone] }} onClick={onOpen}
+      aria-label={`${r.name}, ${TONE_LABEL[tone]}${s ? `, ${status}` : ''}`}>
+      <span className="slot-name">{label}</span>
+      <span className="slot-status">{status}</span>
+      {s?.customer?.name && <span className="slot-who">{s.customer.name.split(' ')[0]}</span>}
     </button>
   );
 }
