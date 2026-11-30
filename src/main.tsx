@@ -6,10 +6,10 @@ import './styles/centre.css';
 import './lib/theme';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { lazy, StrictMode, Suspense, type ReactNode } from 'react';
+import { lazy, StrictMode, Suspense, type ComponentType, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  createBrowserRouter, createRoutesFromElements, Link, Navigate, Outlet, Route, RouterProvider, useLocation, useParams,
+  createBrowserRouter, createRoutesFromElements, isRouteErrorResponse, Link, Navigate, Outlet, Route, RouterProvider, useLocation, useParams, useRouteError,
 } from 'react-router';
 import { AuthProvider, useAuth } from './app/auth';
 import { CentreProvider, useMyCentres, useCentre, useCentreBySlug } from './app/centre';
@@ -20,30 +20,57 @@ import { Dashboard } from './features/dashboard/Dashboard';
 import { LandingPage } from './features/landing/LandingPage';
 import { errorMessage } from './lib/errors';
 
-const BookPage = lazy(() => import('./features/booking/BookPage').then((m) => ({ default: m.BookPage })));
-const ReceiptPublic = lazy(() => import('./features/billing/ReceiptPublic').then((m) => ({ default: m.ReceiptPublic })));
-const TicketPage = lazy(() => import('./features/booking/TicketPage').then((m) => ({ default: m.TicketPage })));
-const BookingsPage = lazy(() => import('./features/booking/BookingsPage').then((m) => ({ default: m.BookingsPage })));
-const AiPage = lazy(() => import('./features/ai/AiPage').then((m) => ({ default: m.AiPage })));
-const RcPage = lazy(() => import('./features/rc/RcPage').then((m) => ({ default: m.RcPage })));
-const DaySummaryPage = lazy(() => import('./features/owner/DaySummaryPage').then((m) => ({ default: m.DaySummaryPage })));
-const OffersPage = lazy(() => import('./features/owner/OffersPage').then((m) => ({ default: m.OffersPage })));
-const DesignerPage = lazy(() => import('./features/floor/DesignerPage').then((m) => ({ default: m.DesignerPage })));
-const PricesPage = lazy(() => import('./features/prices/PricesPage').then((m) => ({ default: m.PricesPage })));
-const BillsPage = lazy(() => import('./features/billing/BillsPage').then((m) => ({ default: m.BillsPage })));
-const BillPage = lazy(() => import('./features/billing/BillPage').then((m) => ({ default: m.BillPage })));
-const ShiftPage = lazy(() => import('./features/shift/ShiftPage').then((m) => ({ default: m.ShiftPage })));
-const TvPage = lazy(() => import('./features/tv/TvPage').then((m) => ({ default: m.TvPage })));
-const FloorPage = lazy(() => import('./features/floor/FloorPage').then((m) => ({ default: m.FloorPage })));
-const CustomersPage = lazy(() => import('./features/customers/CustomersPage').then((m) => ({ default: m.CustomersPage })));
-const CustomerDetail = lazy(() => import('./features/customers/CustomerDetail').then((m) => ({ default: m.CustomerDetail })));
-const TeamPage = lazy(() => import('./features/team/TeamPage').then((m) => ({ default: m.TeamPage })));
-const InventoryPage = lazy(() => import('./features/inventory/InventoryPage').then((m) => ({ default: m.InventoryPage })));
-const ExpensesPage = lazy(() => import('./features/expenses/ExpensesPage').then((m) => ({ default: m.ExpensesPage })));
-const AssetsPage = lazy(() => import('./features/assets/AssetsPage').then((m) => ({ default: m.AssetsPage })));
-const TicketsPage = lazy(() => import('./features/assets/tickets').then((m) => ({ default: m.TicketsPage })));
-const SetupPage = lazy(() => import('./features/setup/SetupPage').then((m) => ({ default: m.SetupPage })));
-const SettingsPage = lazy(() => import('./features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+// A deploy replaces the app's files. A page first opened after that, from an app loaded before it, can't find its old
+// file: reload once to the new version instead of showing an error. (Once in 30 s, so a real outage can't loop.)
+const isStaleChunk = (e: unknown) => /Importing a module script failed|Failed to fetch dynamically imported module|error loading dynamically imported module|Unable to preload CSS/i
+  .test(String((e as Error)?.message ?? e));
+function reloadOnce(): boolean {
+  try {
+    const last = Number(sessionStorage.getItem('xs-update-reload') || 0);
+    if (Date.now() - last < 30_000) return false;
+    sessionStorage.setItem('xs-update-reload', String(Date.now()));
+  } catch { /* storage off: still reload */ }
+  window.location.reload();
+  return true;
+}
+
+// Every page is fetched in the background right after the app opens, so the first tap on a feature is instant.
+const pageLoaders: (() => Promise<unknown>)[] = [];
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function lazyPage<T extends ComponentType<any>>(load: () => Promise<{ default: T }>) {
+  pageLoaders.push(load);
+  return lazy(() => load().catch((e) => (isStaleChunk(e) && reloadOnce() ? new Promise<never>(() => {}) : Promise.reject(e))));
+}
+function warmPages() {
+  if (/^\/(b|t|r)\//.test(window.location.pathname)) return;   // customers' booking, ticket and receipt pages stay light
+  const go = () => { for (const load of pageLoaders) load().catch(() => {}); };
+  if ('requestIdleCallback' in window) window.requestIdleCallback(go, { timeout: 3000 }); else setTimeout(go, 1500);
+}
+
+const BookPage = lazyPage(() => import('./features/booking/BookPage').then((m) => ({ default: m.BookPage })));
+const ReceiptPublic = lazyPage(() => import('./features/billing/ReceiptPublic').then((m) => ({ default: m.ReceiptPublic })));
+const TicketPage = lazyPage(() => import('./features/booking/TicketPage').then((m) => ({ default: m.TicketPage })));
+const BookingsPage = lazyPage(() => import('./features/booking/BookingsPage').then((m) => ({ default: m.BookingsPage })));
+const AiPage = lazyPage(() => import('./features/ai/AiPage').then((m) => ({ default: m.AiPage })));
+const RcPage = lazyPage(() => import('./features/rc/RcPage').then((m) => ({ default: m.RcPage })));
+const DaySummaryPage = lazyPage(() => import('./features/owner/DaySummaryPage').then((m) => ({ default: m.DaySummaryPage })));
+const OffersPage = lazyPage(() => import('./features/owner/OffersPage').then((m) => ({ default: m.OffersPage })));
+const DesignerPage = lazyPage(() => import('./features/floor/DesignerPage').then((m) => ({ default: m.DesignerPage })));
+const PricesPage = lazyPage(() => import('./features/prices/PricesPage').then((m) => ({ default: m.PricesPage })));
+const BillsPage = lazyPage(() => import('./features/billing/BillsPage').then((m) => ({ default: m.BillsPage })));
+const BillPage = lazyPage(() => import('./features/billing/BillPage').then((m) => ({ default: m.BillPage })));
+const ShiftPage = lazyPage(() => import('./features/shift/ShiftPage').then((m) => ({ default: m.ShiftPage })));
+const TvPage = lazyPage(() => import('./features/tv/TvPage').then((m) => ({ default: m.TvPage })));
+const FloorPage = lazyPage(() => import('./features/floor/FloorPage').then((m) => ({ default: m.FloorPage })));
+const CustomersPage = lazyPage(() => import('./features/customers/CustomersPage').then((m) => ({ default: m.CustomersPage })));
+const CustomerDetail = lazyPage(() => import('./features/customers/CustomerDetail').then((m) => ({ default: m.CustomerDetail })));
+const TeamPage = lazyPage(() => import('./features/team/TeamPage').then((m) => ({ default: m.TeamPage })));
+const InventoryPage = lazyPage(() => import('./features/inventory/InventoryPage').then((m) => ({ default: m.InventoryPage })));
+const ExpensesPage = lazyPage(() => import('./features/expenses/ExpensesPage').then((m) => ({ default: m.ExpensesPage })));
+const AssetsPage = lazyPage(() => import('./features/assets/AssetsPage').then((m) => ({ default: m.AssetsPage })));
+const TicketsPage = lazyPage(() => import('./features/assets/tickets').then((m) => ({ default: m.TicketsPage })));
+const SetupPage = lazyPage(() => import('./features/setup/SetupPage').then((m) => ({ default: m.SetupPage })));
+const SettingsPage = lazyPage(() => import('./features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
 // Refuse to render inside a frame.
 if (window.top !== window.self) {
@@ -123,9 +150,23 @@ function Allow({ perm, feature, children }: { perm?: string; feature?: string; c
   return <Suspense fallback={<Loading rows={5} />}>{children}</Suspense>;
 }
 
+// Any page that crashes shows this instead of the router's raw "Unexpected Application Error!".
+function RouteError() {
+  const err = useRouteError();
+  if (isStaleChunk(err) && reloadOnce()) return <Splash />;
+  const msg = isRouteErrorResponse(err) ? `${err.status} ${err.statusText}` : errorMessage(err);
+  return (
+    <div className="stack" style={{ maxWidth: 420, margin: '15vh auto', padding: 24, textAlign: 'center' }}>
+      <h1>Something went wrong</h1>
+      <p className="muted">{isStaleChunk(err) ? 'XS Arena was just updated. Reload to get the new version.' : msg}</p>
+      <button type="button" className="btn primary" onClick={() => window.location.reload()}>Reload</button>
+    </div>
+  );
+}
+
 const router = createBrowserRouter(
   createRoutesFromElements(
-    <>
+    <Route errorElement={<RouteError />}>
       <Route path="/" element={<Root />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/tv" element={<Suspense fallback={<Splash />}><TvPage /></Suspense>} />
@@ -160,7 +201,7 @@ const router = createBrowserRouter(
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
-    </>,
+    </Route>,
   ),
   { basename: import.meta.env.BASE_URL.replace(/\/$/, '') || '/' },
 );
@@ -176,3 +217,4 @@ createRoot(document.getElementById('root')!).render(
     </QueryClientProvider>
   </StrictMode>,
 );
+warmPages();
