@@ -54,6 +54,7 @@ html:has(.lp) { scroll-behavior: smooth; }
 @media (min-width: 1000px) {
   .lp-hero { padding-top: 150px; }
   .lp-hero-copy { grid-template-columns: 1.25fr 1fr; align-items: end; gap: 56px; margin-bottom: 64px; }
+  .lp-hero-copy > .lp-ai-pill { grid-column: 1 / -1; justify-self: start; margin-bottom: -24px; }
   .lp-hero h1 { max-width: 9ch; }
 }
 
