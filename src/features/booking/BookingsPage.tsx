@@ -1,13 +1,13 @@
 // Staff: today's bookings, check-in (code or QR scan), seat at a table, phone bookings, no-shows.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarPlus, Camera, Check, CirclePlay, Copy, ExternalLink, QrCode, UserX, X } from 'lucide-react';
+import { CalendarDays, CalendarPlus, Camera, Check, CirclePlay, Copy, ExternalLink, QrCode, UserX, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useCentre } from '../../app/centre';
 import { ImageSendButton } from '../../components/ImageSend';
 import { ticketCard } from '../../lib/cards';
 import { ticketCaption } from '../../lib/messages';
-import { Empty, Field, Loading, Notice, Sheet, useToast } from '../../components/ui';
+import { Empty, Field, Loading, Notice, Segmented, Sheet, useToast } from '../../components/ui';
 import { command } from '../../lib/commands';
 import { addDays, formatDay, todayInCentre, zoned } from '../../lib/dates';
 import { errorMessage } from '../../lib/errors';
@@ -16,6 +16,7 @@ import { formatINR } from '../../lib/money';
 import { cameraAvailable, startQrScan } from '../../lib/qrScan';
 import { rpc, supabase } from '../../lib/supabase';
 import './booking.css';
+import { BookingCalendar } from './BookingCalendar';
 import { bookingLabel, durationLabel, ticketUrl, type Booking } from './types';
 
 type CheckIn = { booking: Booking; free_tables: { id: string; name: string; capacity: number; games?: string[]; has_game?: boolean }[]; balance_paise: number };
@@ -39,7 +40,10 @@ export function BookingsPage() {
   const today = todayInCentre(tz);
   const [day, setDay] = useState(today);
   const [checkIn, setCheckIn] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<false | { activity?: string; time?: string }>(false);
+  const [view, setViewState] = useState<'calendar' | 'list'>(() => { try { return localStorage.getItem('xs-bookings-view') === 'list' ? 'list' : 'calendar'; } catch { return 'calendar'; } });
+  const setView = (v: 'calendar' | 'list') => { setViewState(v); try { localStorage.setItem('xs-bookings-view', v); } catch { /* private mode */ } };
+  const [opened, setOpened] = useState<string | null>(null);
   const [seat, setSeat] = useState<CheckIn | null>(null);
   const key = ['bookings', centre.id, day];
   const q = useQuery({ queryKey: key, queryFn: () => rpc<Booking[]>('bookings_for_day', { p_centre: centre.id, p_date: day }), refetchInterval: 30_000 });
@@ -49,13 +53,15 @@ export function BookingsPage() {
   const list = q.data ?? [];
   const active = list.filter((b) => !['cancelled', 'no_show'].includes(b.status));
   const closed = list.filter((b) => ['cancelled', 'no_show'].includes(b.status));
+  // the booking opened from the calendar; it closes itself once cancelled or marked no-show
+  const openedB = opened ? active.find((b) => b.id === opened) : undefined;
 
   return (
     <div className="stack lg">
       <div className="page-head bookings-head">
         <h1>Bookings</h1>
         <div className="row">
-          <button className="btn" onClick={() => setCreating(true)}><CalendarPlus size={18} /> New</button>
+          <button className="btn" onClick={() => setCreating({})}><CalendarPlus size={18} /> New</button>
           <button className="btn primary" onClick={() => setCheckIn(true)}><QrCode size={18} /> Check in</button>
         </div>
       </div>
@@ -70,13 +76,25 @@ export function BookingsPage() {
           </div>
         )}
 
-      <div className="chips scroll">
-        {Array.from({ length: 8 }, (_, i) => addDays(today, i)).map((d, i) => (
-          <button key={d} className="chip" aria-pressed={d === day} onClick={() => setDay(d)}>{i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : formatDay(d)}</button>
-        ))}
+      <div className="bk-toolbar">
+        <div className="chips scroll grow">
+          {Array.from({ length: 8 }, (_, i) => addDays(today, i)).map((d, i) => (
+            <button key={d} className="chip" aria-pressed={d === day} onClick={() => setDay(d)}>{i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : formatDay(d)}</button>
+          ))}
+          <label className="chip bk-date" aria-pressed={day > addDays(today, 7) || day < today}>
+            <CalendarDays size={15} /> {day > addDays(today, 7) || day < today ? formatDay(day) : 'Pick date'}
+            <input type="date" value={day} aria-label="Pick a date" onChange={(e) => e.target.value && setDay(e.target.value)} />
+          </label>
+        </div>
+        <Segmented label="View" value={view} onChange={setView} options={[{ value: 'calendar', label: 'Calendar' }, { value: 'list', label: 'List' }]} />
       </div>
 
-      {q.isPending ? <Loading rows={4} /> : q.error ? <Notice tone="bad">{errorMessage(q.error)}</Notice> : active.length === 0 && closed.length === 0 ? (
+      {view === 'calendar' ? (
+        <>
+          <BookingCalendar day={day} bookings={list} onBook={(activity, time) => setCreating({ activity, time })} onOpen={(b) => setOpened(b.id)} />
+          {closed.length > 0 && <button className="btn small ghost bk-closed-link" onClick={() => setView('list')}>{closed.length} cancelled / no-show — see list</button>}
+        </>
+      ) : q.isPending ? <Loading rows={4} /> : q.error ? <Notice tone="bad">{errorMessage(q.error)}</Notice> : active.length === 0 && closed.length === 0 ? (
         <div className="card"><Empty title={day === today ? 'No bookings today' : 'No bookings on this day'}>
           <p className="muted">Bookings from your link and phone bookings show here.</p></Empty></div>
       ) : (
@@ -94,9 +112,16 @@ export function BookingsPage() {
         </>
       )}
 
+      {openedB && (
+        <Sheet title={openedB.name} onClose={() => setOpened(null)}>
+          <ul className="list flush booking-list bk-detail">
+            <BookingRow b={openedB} onSeat={(c) => { setOpened(null); setSeat(c); }} />
+          </ul>
+        </Sheet>
+      )}
       {checkIn && <CheckInSheet onClose={() => setCheckIn(false)} onFound={(c) => { setCheckIn(false); setSeat(c); }} />}
       {seat && <SeatSheet data={seat} onClose={() => setSeat(null)} />}
-      {creating && <NewBookingSheet defaultDay={day} onClose={() => setCreating(false)} />}
+      {creating && <NewBookingSheet defaultDay={day} defaultActivity={creating.activity} defaultTime={creating.time} onClose={() => setCreating(false)} />}
     </div>
   );
 }
@@ -266,7 +291,7 @@ export function SeatSheet({ data, onClose }: { data: CheckIn; onClose: () => voi
 }
 
 /** Phone booking taken at the counter. Can use walk-in tables; no advance. */
-function NewBookingSheet({ defaultDay, onClose }: { defaultDay: string; onClose: () => void }) {
+function NewBookingSheet({ defaultDay, defaultActivity, defaultTime, onClose }: { defaultDay: string; defaultActivity?: string; defaultTime?: string; onClose: () => void }) {
   const { centre } = useCentre();
   const qc = useQueryClient();
   const toast = useToast();
@@ -287,7 +312,7 @@ function NewBookingSheet({ defaultDay, onClose }: { defaultDay: string; onClose:
     },
   });
   const durations = centre.booking_durations?.length ? centre.booking_durations : [30, 60, 90, 120];
-  const [f, setF] = useState({ activity: '', date: defaultDay, time: '18:00', minutes: 60, party: 2, phone: '', name: '', note: '', game: '' });
+  const [f, setF] = useState({ activity: defaultActivity ?? '', date: defaultDay, time: defaultTime ?? '18:00', minutes: 60, party: 2, phone: '', name: '', note: '', game: '' });
   const gameList = [...new Set((gamesQ.data ?? []).filter((r) => r.activity_id === f.activity).flatMap((r) => r.games))].sort((a, b) => a.localeCompare(b));
   const [made, setMade] = useState<{ token: string; booking: Booking } | null>(null);
   useEffect(() => { if (!f.activity && acts.data?.length) setF((x) => ({ ...x, activity: acts.data![0].id })); }, [acts.data, f.activity]);

@@ -140,7 +140,7 @@ export function FloorPage() {
                   <span className={`sg-free ${free ? 'ok' : ''}`}>{free ? `${free} of ${items.length} free` : 'All busy'}</span>
                   <span className="sg-price muted">{priceSummary(a.rate_card)}</span>
                 </header>
-                <div className="slot-grid">
+                <div className="fslot-grid">
                   {items.map((r) => <SlotTile key={r.id} r={r} a={a} snapshotAt={state.snapshotAt} now={now} onOpen={() => setOpen(r.id)} />)}
                 </div>
                 {a.free_until && free > 0 && <span className="muted sg-note">Free until {formatTime(a.free_until, centre.timezone)}</span>}
@@ -216,7 +216,7 @@ function SlotTile({ r, a, snapshotAt, now, onOpen }: { r: Resource; a: Activity;
   const status = tone === 'off' ? 'Off' : !s ? 'Free' : s.status === 'paused' ? 'Paused'
     : left != null ? (left >= 0 ? `${timerText(s, played)} left` : `${timerText(s, played)} over`) : timerText(s, played);
   return (
-    <button className={`slot tone-${tone} ${label === r.name ? 'long' : ''}`} style={{ ['--tone' as string]: TONE_FILL[tone] }} onClick={onOpen}
+    <button className={`fslot tone-${tone} ${label === r.name ? 'long' : ''}`} style={{ ['--tone' as string]: TONE_FILL[tone] }} onClick={onOpen}
       aria-label={`${r.name}, ${TONE_LABEL[tone]}${s ? `, ${status}` : ''}`}>
       <span className="slot-name">{label}</span>
       <span className="slot-status">{status}</span>

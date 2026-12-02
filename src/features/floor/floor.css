@@ -85,23 +85,23 @@
 .slot-group .sg-free.ok { color: var(--ok); background: var(--ok-bg); }
 .slot-group .sg-price { font-size: var(--t-sm); margin-left: auto; }
 .slot-group .sg-note { font-size: var(--t-sm); }
-.slot-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); }
-@media (min-width: 720px) { .slot-grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); } }
-.slot {
+.fslot-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); }
+@media (min-width: 720px) { .fslot-grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); } }
+.fslot {
   all: unset; box-sizing: border-box; cursor: pointer; display: grid; justify-items: center; align-content: center; gap: 1px;
   min-height: 58px; padding: 6px 4px; border-radius: 12px; text-align: center;
   background: var(--tone); color: #fff; border: 1.5px solid var(--tone);
 }
-.slot:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.slot:active { transform: scale(.96); }
-.slot .slot-name { font-size: 1.25rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.slot.long .slot-name { font-size: .82rem; font-weight: 700; }
-.slot .slot-status { font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; opacity: .95; }
-.slot .slot-who { font-size: 10.5px; opacity: .85; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.slot.tone-free { background: color-mix(in srgb, var(--fm-free) 10%, var(--paper)); color: color-mix(in srgb, var(--fm-free) 70%, var(--ink)); }
-.slot.tone-off { background: repeating-linear-gradient(135deg, var(--paper-2) 0 6px, transparent 6px 12px); color: var(--graphite); border-color: var(--hair-strong); }
-.slot.tone-over { animation: fm-blink 1s steps(2, jump-none) infinite; }
-@media (prefers-reduced-motion: reduce) { .slot.tone-over { animation: none; } }
+.fslot:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.fslot:active { transform: scale(.96); }
+.fslot .slot-name { font-size: 1.25rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fslot.long .slot-name { font-size: .82rem; font-weight: 700; }
+.fslot .slot-status { font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; opacity: .95; }
+.fslot .slot-who { font-size: 10.5px; opacity: .85; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fslot.tone-free { background: color-mix(in srgb, var(--fm-free) 10%, var(--paper)); color: color-mix(in srgb, var(--fm-free) 70%, var(--ink)); }
+.fslot.tone-off { background: repeating-linear-gradient(135deg, var(--paper-2) 0 6px, transparent 6px 12px); color: var(--graphite); border-color: var(--hair-strong); }
+.fslot.tone-over { animation: fm-blink 1s steps(2, jump-none) infinite; }
+@media (prefers-reduced-motion: reduce) { .fslot.tone-over { animation: none; } }
 
 .offline-bar { position: sticky; top: 0; z-index: 5; }
 .wait-list .item { gap: 12px; }

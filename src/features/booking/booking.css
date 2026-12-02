@@ -120,3 +120,51 @@
 .book-about { max-width: 52ch; }
 .ticket-advance { padding: 16px; text-align: center; gap: 10px; }
 .ticket-advance-qr svg { width: 220px; height: 220px; display: block; margin: 0 auto; }
+
+/* Staff bookings: toolbar + calendar */
+.bk-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.bk-toolbar .chips.scroll { min-width: 0; flex: 1 1 280px; }
+.bk-date { position: relative; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.bk-date input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.bk-closed-link { justify-self: start; }
+.bk-detail .item { padding: 0; }
+
+.bkc { display: grid; }
+.bkc-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 12px 14px 8px; font-size: var(--t-xs); color: var(--graphite); align-items: center; }
+.bkc-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.bkc-legend .sw { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+.bkc-scroll { overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 10px; scrollbar-width: thin; }
+.bkc-grid { display: grid; position: relative; }
+.bkc-row { display: grid; grid-template-columns: 132px 1fr; border-top: 1px solid var(--hair); }
+.bkc-times { border-top: 0; position: sticky; top: 0; z-index: 3; background: var(--paper); }
+.bkc-name { position: sticky; left: 0; z-index: 2; background: var(--paper); padding: 10px 10px 10px 14px; display: grid; align-content: start; gap: 2px;
+  box-shadow: 1px 0 0 var(--hair); min-width: 0; }
+.bkc-name b { display: flex; align-items: center; gap: 6px; font-size: var(--t-sm); line-height: 1.2; overflow-wrap: anywhere; }
+.bkc-name b i { width: 9px; height: 9px; border-radius: 3px; flex: none; }
+.bkc-name .muted { font-size: var(--t-xs); }
+.bkc-track { position: relative; padding: 8px 0; }
+.bkc-times .bkc-track { height: 30px; padding: 0; }
+.bkc-hour { position: absolute; top: 6px; padding-left: 5px; border-left: 1.5px solid var(--hair-strong); line-height: 1; height: 24px; font-size: var(--t-xs); font-weight: 600; color: var(--graphite); margin-left: 2px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bkc-cells { display: grid; grid-auto-flow: column; grid-auto-columns: var(--cell); }
+.bkc-cell { height: 40px; margin: 0 2px; border: 0; border-radius: 9px; font: inherit; font-weight: 700; font-size: var(--t-sm); cursor: pointer;
+  font-variant-numeric: tabular-nums; transition: transform 120ms ease; }
+.bkc-cell:active:not(:disabled) { transform: scale(.94); }
+.bkc-cell:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.bkc-cell.free, .bkc-legend .sw.free { background: color-mix(in srgb, var(--ok-vivid, #22a35a) 22%, var(--paper)); color: var(--ok, #16753e); }
+.bkc-cell.some, .bkc-legend .sw.some { background: color-mix(in srgb, var(--ok-vivid, #22a35a) 10%, var(--paper)); color: var(--ok, #16753e); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ok-vivid, #22a35a) 35%, transparent); }
+.bkc-cell.last, .bkc-legend .sw.last { background: color-mix(in srgb, #f0a020 24%, var(--paper)); color: #94590a; }
+.bkc-cell.full, .bkc-legend .sw.full { background: var(--paper-2); color: var(--graphite); }
+.bkc-cell.full { font-size: var(--t-xs); cursor: default; background: repeating-linear-gradient(135deg, var(--paper-2) 0 5px, transparent 5px 10px); }
+.bkc-cell.past { opacity: .35; cursor: default; }
+.bkc-bars { position: relative; margin-top: 6px; }
+.bkc-bar { position: absolute; height: 30px; border: 0; border-radius: 8px; padding: 0 8px; display: flex; align-items: center; gap: 6px; overflow: hidden;
+  font: inherit; font-size: var(--t-xs); text-align: left; cursor: pointer; white-space: nowrap;
+  background: color-mix(in srgb, var(--c) 18%, var(--paper)); color: var(--ink); box-shadow: inset 3px 0 0 var(--c); }
+.bkc-bar b { font-size: var(--t-sm); }
+.bkc-bar span { color: var(--graphite); overflow: hidden; text-overflow: ellipsis; }
+.bkc-bar.st-done, .bkc-bar.st-cancelled { opacity: .5; }
+.bkc-bar.st-arrived, .bkc-bar.st-seated { background: color-mix(in srgb, var(--c) 34%, var(--paper)); }
+.bkc-bar.st-late { box-shadow: inset 3px 0 0 #d9480f, inset 0 0 0 1.5px #d9480f; }
+.bkc-now { position: absolute; top: 0; bottom: 0; width: 2px; background: #e5484d; z-index: 1; pointer-events: none; }
+.bkc-now::before { content: ""; position: absolute; top: 2px; left: -3px; width: 8px; height: 8px; border-radius: 50%; background: #e5484d; }
+@media (max-width: 719px) { .bkc-row { grid-template-columns: 104px 1fr; } .bkc-name { padding-left: 10px; } }
