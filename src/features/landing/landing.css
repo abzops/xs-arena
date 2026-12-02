@@ -25,7 +25,14 @@ html:has(.lp) { scroll-behavior: smooth; }
 /* Product mark: the XS badge + "Centre" reads as "XS Arena" */
 .lp-mark { display: inline-flex; align-items: center; gap: 9px; color: var(--ink); font-weight: 600; font-size: 1.3125rem; letter-spacing: -0.035em; }
 .lp-mark.on-dark { color: var(--porcelain); }
-.lp-mark img { display: block; }
+.lp-mark img { display: block; flex: none; }
+.lp-mark span { white-space: nowrap; }
+.lp-nav-actions { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; flex: none; }
+.lp-nav-actions .btn { white-space: nowrap; }
+.lp-cta-short, .show-phone { display: none; }
+@media (max-width: 719px) { .show-phone { display: inline; } }
+@media (max-width: 419px) { .lp-cta-full { display: none; } .lp-cta-short { display: inline; } .lp-nav-in { gap: 10px; } .lp-mark { font-size: 1.1875rem; } }
+.lp-ai-pill-text { line-height: 1.35; }
 
 /* ---------- Nav ---------- */
 .lp-nav { position: fixed; inset: 0 0 auto; z-index: 40; padding-top: env(safe-area-inset-top); color: var(--porcelain);
@@ -125,7 +132,7 @@ html:has(.lp) { scroll-behavior: smooth; }
 /* ---------- Facts strip ---------- */
 .lp-facts { background: var(--carbon); color: var(--porcelain); border-top: 1px solid #2A2A2F; }
 .lp-facts-in { display: grid; grid-template-columns: 1fr 1fr; gap: 22px 24px; padding-top: 26px; padding-bottom: 30px; }
-.lp-facts p { display: grid; gap: 3px; color: var(--silver); font-size: var(--t-sm); }
+.lp-facts p { display: grid; gap: 3px; align-content: start; margin: 0; color: var(--silver); font-size: var(--t-sm); }
 .lp-facts b { color: var(--porcelain); font-weight: 600; }
 @media (min-width: 900px) { .lp-facts-in { grid-template-columns: repeat(4, 1fr); } }
 
@@ -345,7 +352,7 @@ html:has(.lp) { scroll-behavior: smooth; }
 }
 
 /* Header: compact on phones */
-.lp-signin { color: inherit; text-decoration: none; font-weight: 600; padding: 8px 10px; }
+.lp-signin { color: inherit; text-decoration: none; font-weight: 600; padding: 8px 10px; white-space: nowrap; }
 @media (max-width: 719px) { .small-phone { min-height: 40px; padding: 0 14px; font-size: var(--t-sm); } }
 
 /* XS AI section */

@@ -59,9 +59,9 @@ export function LandingPage() {
           <nav className="lp-links" aria-label="Sections">
             <a href="#xs-ai">XS AI</a><a href="#features">Features</a><a href="#start">Getting started</a>
           </nav>
-          <div className="row">
+          <div className="lp-nav-actions">
             <Link className="lp-signin" to="/login">Sign in</Link>
-            <Cta className="btn primary on-dark small-phone" />
+            <Cta className="btn primary on-dark small-phone" short />
           </div>
         </div>
       </header>
@@ -69,7 +69,7 @@ export function LandingPage() {
       <section className="lp-hero">
         <div className="lp-wrap">
           <div className="lp-hero-copy">
-            <a href="#xs-ai" className="lp-ai-pill rise" style={{ ['--d' as string]: '0ms' }}><AiOrb size={20} /> New: <b>XS AI</b> — just say it, in English or മലയാളം</a>
+            <a href="#xs-ai" className="lp-ai-pill rise" style={{ ['--d' as string]: '0ms' }}><AiOrb size={20} /><span className="lp-ai-pill-text">New: <b>XS AI</b><span className="hide-phone"> — just say it, in English or മലയാളം</span><span className="show-phone"> · talk in English or മലയാളം</span></span></a>
             <h1 className="rise" style={{ ['--d' as string]: '40ms' }}>Snooker, PS5, RC tracks. One app runs it all.</h1>
             <div className="lp-hero-side">
               <p className="rise" style={{ ['--d' as string]: '160ms' }}>
@@ -192,7 +192,9 @@ export function LandingPage() {
 }
 
 /** Main call to action: the free trial when sign-up is open, otherwise "Get a demo" by email. */
-function Cta({ className, long = false }: { className: string; long?: boolean }) {
+function Cta({ className, long = false, short = false }: { className: string; long?: boolean; short?: boolean }) {
   const c = primaryCta(SIGNUP_OPEN, long);
-  return c.external ? <a className={className} href={c.href}>{c.label}</a> : <Link className={className} to={c.href}>{c.label}</Link>;
+  // header button on small phones: "Free trial" so the logo, Sign in and the button sit on one line
+  const label = short && c.label === 'Start free trial' ? <><span className="lp-cta-full">Start free trial</span><span className="lp-cta-short">Free trial</span></> : c.label;
+  return c.external ? <a className={className} href={c.href}>{label}</a> : <Link className={className} to={c.href}>{label}</Link>;
 }
