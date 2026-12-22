@@ -1,0 +1,19 @@
+/* Arena-only additions to Easy view (easy.css itself is shared with XS Salon, unchanged). */
+.ez-dot { flex: none; width: 14px; height: 14px; border-radius: 50%; }
+.ez-ok { color: var(--ok); font-weight: 700; white-space: nowrap; }
+.ez-bad { color: var(--bad); font-weight: 600; }
+.ez-right { display: grid; justify-items: end; gap: 2px; text-align: right; }
+.ez-right b { font-size: 1.15rem; }
+.ez-free-head { display: flex; align-items: center; gap: 10px; }
+.ez-free-head .ez-ok, .ez-free-head .muted { margin-left: auto; font-size: 0.95rem; }
+.ez-free-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 150px), 1fr)); gap: 10px; }
+.ez-free-cell { display: grid; gap: 2px; min-height: 72px; align-content: center; padding: 12px 14px; border-radius: var(--r-lg); border: 2px solid transparent; text-decoration: none; color: var(--ink); }
+.ez-free-cell small { font-size: 0.86rem; }
+.ez-free-cell.free { background: var(--ok-bg); border-color: var(--ok-vivid); }
+.ez-free-cell.free small { color: var(--ok); font-weight: 600; }
+.ez-free-cell.busy { background: var(--paper-2); color: var(--graphite); }
+.ez-free-cell.off { background: var(--paper-2); color: var(--graphite); opacity: 0.6; }
+.ez-free-cell.free:active { transform: scale(0.985); }
+/* Long button labels ("Stop Pool 1 and make the bill") wrap instead of pushing the card off a small phone. */
+.ez-appt { min-width: 0; }
+.ez-appt .ez-go { white-space: normal; text-align: center; line-height: 1.25; }

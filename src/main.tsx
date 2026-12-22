@@ -3,6 +3,8 @@ import '@fontsource/manrope/latin-600.css';
 import './styles/app.css';
 import './styles/elevation.css';
 import './styles/centre.css';
+import './styles/easy.css';
+import './features/easy/easy-arena.css';
 import './lib/theme';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -17,11 +19,16 @@ import { Shell } from './app/Shell';
 import { Empty, Loading, Notice, ToastProvider } from './components/ui';
 import { LoginPage, SetNewPassword, SetupCentre } from './features/auth/AuthPages';
 import { Dashboard } from './features/dashboard/Dashboard';
+import { EasyHome } from './features/easy/EasyHome';
+import { useView } from './lib/view';
 import { LandingPage } from './features/landing/LandingPage';
 import { errorMessage } from './lib/errors';
 
 // A deploy replaces the app's files. A page first opened after that, from an app loaded before it, can't find its old
 // file: reload once to the new version instead of showing an error. (Once in 30 s, so a real outage can't loop.)
+/** Easy view or Full view, as chosen on this device (XS Salon pattern). */
+function HomeScreen() { return useView()[0] === 'easy' ? <EasyHome /> : <Dashboard />; }
+
 const isStaleChunk = (e: unknown) => /Importing a module script failed|Failed to fetch dynamically imported module|error loading dynamically imported module|Unable to preload CSS/i
   .test(String((e as Error)?.message ?? e));
 function reloadOnce(): boolean {
@@ -71,6 +78,9 @@ const AssetsPage = lazyPage(() => import('./features/assets/AssetsPage').then((m
 const TicketsPage = lazyPage(() => import('./features/assets/tickets').then((m) => ({ default: m.TicketsPage })));
 const SetupPage = lazyPage(() => import('./features/setup/SetupPage').then((m) => ({ default: m.SetupPage })));
 const PlanPage = lazyPage(() => import('./features/plan/PlanPage').then((m) => ({ default: m.PlanPage })));
+const EasyStart = lazyPage(() => import('./features/easy/EasyStart').then((m) => ({ default: m.EasyStart })));
+const EasyStop = lazyPage(() => import('./features/easy/EasyStop').then((m) => ({ default: m.EasyStop })));
+const EasyFree = lazyPage(() => import('./features/easy/EasyFree').then((m) => ({ default: m.EasyFree })));
 const SettingsPage = lazyPage(() => import('./features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
 // Refuse to render inside a frame.
@@ -177,7 +187,10 @@ const router = createBrowserRouter(
       <Route element={<RequireAuth />}>
         <Route path="/setup" element={<SetupCentre />} />
         <Route path="/s/:slug" element={<CentreLayout />}>
-          <Route index element={<Dashboard />} />
+          <Route index element={<HomeScreen />} />
+          <Route path="easy/start" element={<Allow perm="floor.operate"><EasyStart /></Allow>} />
+          <Route path="easy/stop" element={<Allow perm="floor.operate"><EasyStop /></Allow>} />
+          <Route path="easy/free" element={<Allow><EasyFree /></Allow>} />
           <Route path="floor" element={<Allow perm="floor.operate"><FloorPage /></Allow>} />
           <Route path="ai" element={<Allow perm="floor.operate"><AiPage /></Allow>} />
           <Route path="bookings" element={<Allow perm="floor.operate"><BookingsPage /></Allow>} />

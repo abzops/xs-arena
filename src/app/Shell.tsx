@@ -1,6 +1,7 @@
 import {
   Banknote, Boxes, ChevronDown, CircleHelp, Home, IndianRupee, LayoutGrid, LogOut, Menu, Package, PencilRuler, Receipt, Settings, SlidersHorizontal, Sparkles, Users,
   UsersRound, CalendarCheck, Car, CreditCard, ClipboardList, Megaphone, Wallet, Wrench, Grip,
+  ALargeSmall,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
@@ -14,6 +15,8 @@ import { supabase } from '../lib/supabase';
 import { ROLE_LABEL } from '../lib/types';
 import { useCentre } from './centre';
 import { Avatar } from '../features/settings/CentreProfile';
+import { useWords } from '../features/easy/words';
+import { useView } from '../lib/view';
 import { mediaUrl } from '../lib/media';
 
 type NavGroup = 'daily' | 'more' | 'setup';
@@ -52,6 +55,13 @@ const markOnDark = `${import.meta.env.BASE_URL}brand/badge-white.svg`;
 export function Shell() {
   const { centre, role, can, subscription, hasFeature, me } = useCentre();
   const [more, setMore] = useState(false);
+  // Easy view (from XS Salon): big buttons, one question at a time; Full view one tap away.
+  const [view, setView] = useView();
+  const w = useWords();
+  const easy = view === 'easy';
+  const say = (label: string) => (easy ? ({ Home: w.home, Floor: w.floor, Bookings: w.bookings, Bills: w.bills } as Record<string, string>)[label] ?? label : label);
+  const swap = () => { setView(easy ? 'full' : 'easy'); setMore(false); };
+  useEffect(() => { document.documentElement.dataset.view = view; return () => { delete document.documentElement.dataset.view; }; }, [view]);
   const location = useLocation();
   const items = NAV.filter((n) => (!n.perm || can(n.perm)) && (!n.feature || hasFeature(n.feature)));
   const primary = items.slice(0, 4);
@@ -154,6 +164,9 @@ export function Shell() {
         <button className="signout" onClick={startGuide} title="How to use XS Arena" data-guide="guide">
           <CircleHelp size={20} strokeWidth={1.9} /> <span className="nav-label">How to use</span>
         </button>
+        <button className="signout" onClick={swap} title={easy ? w.fullView : w.easyView} data-testid="view-swap">
+          <ALargeSmall size={20} strokeWidth={1.9} /> <span className="nav-label">{easy ? w.fullView : w.easyView}</span>
+        </button>
         <AppearanceButton className="signout" />
         <button className="signout" onClick={() => supabase.auth.signOut()} title="Sign out">
           <LogOut size={20} strokeWidth={1.9} /> <span className="nav-label">Sign out</span>
@@ -206,11 +219,11 @@ export function Shell() {
         <span className="tab-indicator" ref={indicator} aria-hidden />
         {primary.map((n) => (
           <NavLink key={n.label} to={link(n)} end={!n.to} onClick={tab} className={n.to === 'ai' ? 'nav-ai' : undefined} data-guide={`nav-${n.to || 'home'}`}>
-            <n.icon size={23} strokeWidth={1.8} /> <span>{n.label}</span>
+            <n.icon size={23} strokeWidth={1.8} /> <span>{say(n.label)}</span>
           </NavLink>
         ))}
         <button onClick={() => setMore(true)} className={onOverflowRoute || more ? 'active' : ''} aria-haspopup="dialog" data-guide="group-more">
-          <Menu size={23} strokeWidth={1.8} /> <span>More</span>
+          <Menu size={23} strokeWidth={1.8} /> <span>{easy ? w.more : 'More'}</span>
         </button>
       </nav>
 
@@ -240,6 +253,11 @@ export function Shell() {
             );
           })}
           <ul className="list grouped">
+            <li>
+              <button className="item" onClick={swap} data-testid="view-swap-more">
+                <ALargeSmall size={20} /> <span className="main-col"><span className="title">{easy ? w.fullView : w.easyView}</span></span>
+              </button>
+            </li>
             <li>
               <button className="item" onClick={() => { setMore(false); startGuide(); }}>
                 <CircleHelp size={20} /> <span className="main-col"><span className="title">How to use XS Arena</span></span>
