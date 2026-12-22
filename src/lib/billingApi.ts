@@ -1,0 +1,24 @@
+// Calls the arena-billing Edge Function (Razorpay payment links for XS Arena plans).
+import { supabase } from './supabase';
+import type { PlanCode } from './types';
+
+export type Period = 'month' | 'year';
+
+async function call<T>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('arena-billing', { body });
+  if (error) {
+    let msg = 'Something went wrong. Please try again.';
+    try { const b = await (error as { context?: Response }).context?.json(); if (b?.error) msg = String(b.error).replace(/^XS\d{3}:\s*/, ''); } catch { /* not JSON */ }
+    if (/Failed to fetch|NetworkError|Load failed/i.test(error.message)) msg = 'No connection. Check the internet and try again.';
+    throw new Error(msg);
+  }
+  return data as T;
+}
+
+/** Makes a Razorpay payment link for the plan and returns where to send the owner. */
+export const startPayment = (centreId: string, plan: PlanCode, period: Period, returnUrl: string) =>
+  call<{ payment_id: string; url: string }>({ action: 'start', centre_id: centreId, plan, period, return_url: returnUrl });
+
+/** After Razorpay sends the owner back: asks Razorpay whether it's paid and applies it. */
+export const checkPayment = (centreId: string, paymentId: string) =>
+  call<{ status: 'created' | 'paid' | 'expired' | 'cancelled'; paid_until?: string }>({ action: 'check', centre_id: centreId, payment_id: paymentId });

@@ -225,11 +225,11 @@ begin
   if v::text like '%Secret%' or v::text like '%9847044444%' or v::text like '%cost_paise%' then raise exception 'Customer TV leaks private data'; end if;
   if tv_poll('not-a-token')->>'state' <> 'revoked' then raise exception 'Bad token should be refused'; end if;
   perform pg_temp.reset();
-  -- Starter plan allows 1 TV
+  -- TV board is a Pro feature (plans 2026, approved by Abhinand on 22 Dec 2026)
   update centre_subscriptions set plan = 'starter' where centre_id = c;
   perform pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
   tv := tv_begin();
-  perform pg_temp.expect_error(format('select tv_link(%L, %L)', c, tv->>'code'), 'plan allows 1');
+  perform pg_temp.expect_error(format('select tv_link(%L, %L)', c, tv->>'code'), 'not included in your plan');
   perform tv_revoke(c, v_screen);
   perform pg_temp.reset();
   execute 'set role anon';

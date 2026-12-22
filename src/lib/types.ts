@@ -19,7 +19,10 @@ export type Centre = {
 };
 export type Subscription = {
   centre_id: string; plan: PlanCode; status: 'trialing' | 'active' | 'past_due' | 'cancelled'; trial_ends_at: string; paid_until: string | null;
+  /** Can the centre work right now (trial running, or paid incl. 3 days' grace)? */
+  ok?: boolean; period?: 'month' | 'year' | null;
 };
+export type Plan = { code: PlanCode; name: string; sort: number; price_month_paise: number; price_year_paise: number; tagline: string | null };
 export type Staff = {
   id: string; centre_id: string; user_id: string | null; role: Role; display_name: string; title: string | null; phone: string | null; email: string | null; username: string | null; guide_seen_at?: string | null; avatar_path?: string | null;
   color: string; sort: number; status: 'active' | 'inactive';

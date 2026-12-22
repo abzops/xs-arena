@@ -142,3 +142,8 @@ select.input.sm { padding-right: 34px; background-position: right 12px center; }
 @media print {
   .bk-bar { display: none; }
 }
+
+/* banner in the app shell */
+.plan-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  border-radius: 16px; padding: 12px 16px; margin-bottom: 18px; font-weight: 600; background: var(--paper-2); }
+.plan-banner.bad { background: var(--bad-bg); color: var(--bad); }

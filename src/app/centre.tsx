@@ -11,6 +11,8 @@ export type CentreContextValue = {
   subscription: Subscription | null;
   plan: PlanCode;
   canWrite: boolean;
+  /** Plan limits, e.g. { resources: 2, staff_logins: 1, xs_ai: 300 }; missing = unlimited. */
+  limits: Record<string, number>;
   /** UI hint only — the database enforces every permission. */
   can: (permission: string) => boolean;
   /** Is a feature in the centre's plan? UI hint only — the database enforces it too. */
@@ -54,13 +56,13 @@ export function useCentreBySlug(slug: string | undefined) {
       const { data, error } = await supabase.rpc('centre_context', { p_slug: slug! });
       if (error) throw error;
       if (!data) return null;
-      const ctx = data as { centre: Centre; me: Staff; subscription: Subscription | null; plan: PlanCode; permissions: string[]; features: string[] };
+      const ctx = data as { centre: Centre; me: Staff; subscription: Subscription | null; plan: PlanCode; permissions: string[]; features: string[]; limits?: Record<string, number> };
       const permSet = new Set(ctx.permissions);
       const featureSet = new Set(ctx.features);
-      // Subscription billing is not live yet: an active centre can always work.
-      const canWrite = ctx.centre.status === 'active';
+      // Changes need an active centre and a running trial or paid plan (the database enforces both).
+      const canWrite = ctx.centre.status === 'active' && ctx.subscription?.ok !== false;
       return {
-        centre: ctx.centre, role: ctx.me.role, me: ctx.me, subscription: ctx.subscription, plan: ctx.plan, canWrite,
+        centre: ctx.centre, role: ctx.me.role, me: ctx.me, subscription: ctx.subscription, plan: ctx.plan, canWrite, limits: ctx.limits ?? {},
         can: (p) => permSet.has(p), hasFeature: (f) => featureSet.has(f),
       };
     },

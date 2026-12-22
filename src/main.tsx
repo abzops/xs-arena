@@ -70,6 +70,7 @@ const ExpensesPage = lazyPage(() => import('./features/expenses/ExpensesPage').t
 const AssetsPage = lazyPage(() => import('./features/assets/AssetsPage').then((m) => ({ default: m.AssetsPage })));
 const TicketsPage = lazyPage(() => import('./features/assets/tickets').then((m) => ({ default: m.TicketsPage })));
 const SetupPage = lazyPage(() => import('./features/setup/SetupPage').then((m) => ({ default: m.SetupPage })));
+const PlanPage = lazyPage(() => import('./features/plan/PlanPage').then((m) => ({ default: m.PlanPage })));
 const SettingsPage = lazyPage(() => import('./features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
 // Refuse to render inside a frame.
@@ -196,6 +197,7 @@ const router = createBrowserRouter(
           <Route path="repairs" element={<Allow perm="floor.operate"><TicketsPage /></Allow>} />
           <Route path="team" element={<Allow><TeamPage /></Allow>} />
           <Route path="settings" element={<Allow><SettingsPage /></Allow>} />
+          <Route path="plan" element={<Allow perm="settings.manage"><PlanPage /></Allow>} />
           <Route path="welcome" element={<Allow perm="settings.manage"><SetupPage /></Allow>} />
           <Route path="*" element={<Empty title="Page not found"><Link className="btn primary" to="..">Go to Home</Link></Empty>} />
         </Route>

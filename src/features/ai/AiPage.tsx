@@ -162,6 +162,11 @@ function AiChat({ data }: { data: FloorState | undefined }) {
     if (!trimmed) return;
     setText('');
     if (!data) { pending.current = trimmed; setThinking(true); return; }
+    // Each command counts towards the plan's monthly XS AI allowance (Growth 300, Pro fair use).
+    try { await rpc('ai_use', { p_centre: centre.id }); } catch (e) {
+      setTurns((t) => [...t, { q: trimmed, intent: { type: 'unknown', reason: errorMessage(e) } }]);
+      return;
+    }
     let intent = parse(trimmed, ctx);
     if (data && (intent.type === 'start' || intent.type === 'extend' || intent.type === 'pause' || intent.type === 'resume' || intent.type === 'end')) {
       const rid = intent.resource.id;

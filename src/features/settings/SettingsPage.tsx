@@ -89,8 +89,11 @@ export function SettingsPage() {
       {owner && <TvSettings />}
 
       <section className="card stack" data-testid="plan-card">
-        <div><h2>Plan</h2><p className="muted" style={{ fontSize: 'var(--t-sm)' }}>
-          XS Arena {PLAN_LABEL[plan]}{subscription?.status === 'trialing' ? ` · free trial until ${new Date(subscription.trial_ends_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</p></div>
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <div><h2>Plan</h2><p className="muted" style={{ fontSize: 'var(--t-sm)' }}>
+            XS Arena {PLAN_LABEL[plan]}{subscription?.ok === false ? ' · ended' : subscription?.status === 'trialing' ? ` · free trial until ${new Date(subscription.trial_ends_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : subscription?.paid_until ? ` · paid until ${new Date(subscription.paid_until).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</p></div>
+          {owner && <Link className="btn small primary" to={`/s/${centre.slug}/plan`} data-testid="plan-link">{subscription?.status === 'trialing' || subscription?.ok === false ? 'Choose plan' : 'Plan & payment'}</Link>}
+        </div>
         <div className="addon-row">
           <div><b>Snacks & stock add-on</b>
             <p className="muted" style={{ margin: 0, fontSize: 'var(--t-sm)' }}>Sell snacks and drinks on the bill, track stock and get low-stock alerts.</p></div>

@@ -1,0 +1,61 @@
+/* Settings → Plan */
+.plan-page .tsm { font-size: var(--t-sm); }
+.plan-now { display: grid; gap: 18px; }
+.plan-now.ended { box-shadow: inset 0 0 0 2px var(--bad); }
+.plan-now-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.plan-now-head > div { display: grid; gap: 4px; }
+.plan-k { font-size: var(--t-xs); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.plan-name { font-size: var(--t-lg); letter-spacing: -.01em; }
+.plan-bad { color: var(--bad); font-weight: 600; }
+.plan-usage { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
+.meter { display: grid; gap: 6px; }
+.meter-top { display: flex; justify-content: space-between; gap: 8px; font-size: var(--t-sm); }
+.meter-top span { color: var(--graphite); }
+.meter-bar { height: 8px; border-radius: 999px; background: var(--paper-2); overflow: hidden; }
+.meter-bar i { display: block; height: 100%; border-radius: inherit; background: var(--ok-vivid); }
+.meter-bar i.near { background: #F0A020; }
+.meter-bar i.full { background: var(--bad-vivid); }
+
+.plan-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.plan-head h2 { margin: 0; }
+
+/* the three plans, sized small → large like the brochure */
+.plan-tiers { display: grid; grid-template-columns: 1fr 1fr 1.15fr; gap: 12px; align-items: end; }
+.plan-tier { position: relative; border-radius: 22px; background: var(--paper); box-shadow: 0 0 0 1px var(--hair);
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 22px 14px 18px; }
+.plan-tier.growth { background: color-mix(in srgb, #7C5CFF 9%, var(--paper)); padding-top: 34px; }
+.plan-tier.pro { background: var(--carbon); color: #fff; padding-top: 52px; box-shadow: 0 20px 50px rgba(91, 63, 224, .28); }
+.plan-tier .tn { font-weight: 700; color: var(--graphite); }
+.plan-tier.pro .tn { color: #B9A8FF; }
+.plan-tier .tp { font-size: 2rem; letter-spacing: -.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.plan-tier.pro .tp { font-size: 2.4rem; }
+.plan-tier .tper { font-size: var(--t-xs); color: var(--graphite); }
+.plan-tier.pro .tper, .plan-tier.pro .tl { color: #C9C9D1; }
+.plan-tier .tl { font-size: var(--t-sm); margin-bottom: 10px; }
+.plan-tier .btn { width: 100%; }
+.plan-tier.pro .btn.primary { background: #7C5CFF; color: #fff; }
+.plan-badge { position: absolute; top: 14px; background: #7C5CFF; color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .12em;
+  text-transform: uppercase; border-radius: 999px; padding: 4px 10px; }
+.plan-gap { margin: -4px 0 0; font-size: var(--t-sm); color: var(--graphite); }
+.plan-gap b { color: #5B3FE0; }
+:root[data-theme="dark"] .plan-gap b { color: #B9A8FF; }
+
+.plan-cmp { width: 100%; border-collapse: collapse; font-size: var(--t-sm); }
+.plan-cmp th { text-align: left; font-weight: 500; padding: 11px 14px; }
+.plan-cmp td { text-align: center; padding: 11px 6px; width: 22%; font-weight: 600; }
+.plan-cmp thead td { color: var(--graphite); font-weight: 700; }
+.plan-cmp tbody th, .plan-cmp tbody td { border-top: 1px solid var(--hair); }
+.plan-cmp td.pro { background: color-mix(in srgb, #7C5CFF 8%, transparent); }
+.plan-cmp .yes { color: #7C5CFF; vertical-align: middle; }
+.plan-cmp .no { color: var(--hair-strong); vertical-align: middle; }
+.plan-foot { margin: 0; padding: 10px 14px 14px; }
+.plan-secure { display: flex; align-items: center; gap: 8px; margin: 0; }
+
+@media (max-width: 640px) {
+  .plan-tiers { grid-template-columns: 1fr; align-items: stretch; }
+  .plan-tier, .plan-tier.growth, .plan-tier.pro { padding-top: 20px; }
+  .plan-tier.pro { order: -1; padding-top: 44px; }
+  .plan-cmp th { padding: 10px 10px; }
+  .plan-cmp td { width: 20%; padding: 10px 2px; font-size: var(--t-xs); }
+}
+

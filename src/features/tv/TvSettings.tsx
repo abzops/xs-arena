@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Monitor, Plus } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { useCentre } from '../../app/centre';
 import { Field, Notice, Segmented, Sheet, useToast } from '../../components/ui';
 import { formatDateTime } from '../../lib/dates';
@@ -11,6 +12,23 @@ import { rpc, supabase } from '../../lib/supabase';
 type Screen = { id: string; name: string; mode: 'staff' | 'customer'; paired_at: string; last_seen_at: string | null; revoked_at: string | null };
 
 export function TvSettings() {
+  const { hasFeature } = useCentre();
+  if (!hasFeature('tv_display')) return <TvUpsell />;
+  return <TvScreens />;
+}
+
+function TvUpsell() {
+  const { centre } = useCentre();
+  return (
+    <section className="card stack" data-testid="tv-upsell">
+      <h2><Monitor size={18} style={{ verticalAlign: -3 }} /> TV screens</h2>
+      <p className="muted" style={{ margin: 0 }}>Show the live floor and free tables on a TV in your arena. The TV board is part of the Pro plan.</p>
+      <div><Link className="btn small primary" to={`/s/${centre.slug}/plan`}>See Pro</Link></div>
+    </section>
+  );
+}
+
+function TvScreens() {
   const { centre } = useCentre();
   const qc = useQueryClient();
   const toast = useToast();

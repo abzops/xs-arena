@@ -1,6 +1,6 @@
 import {
   Banknote, Boxes, ChevronDown, CircleHelp, Home, IndianRupee, LayoutGrid, LogOut, Menu, Package, PencilRuler, Receipt, Settings, SlidersHorizontal, Sparkles, Users,
-  UsersRound, CalendarCheck, Car, ClipboardList, Megaphone, Wallet, Wrench, Grip,
+  UsersRound, CalendarCheck, Car, CreditCard, ClipboardList, Megaphone, Wallet, Wrench, Grip,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
@@ -38,6 +38,7 @@ const NAV: NavItem[] = [
   { to: 'prices', label: 'Prices', icon: IndianRupee, perm: 'pricing.manage', group: 'setup' },
   { to: 'designer', label: 'Floor designer', icon: PencilRuler, perm: 'floor.design', group: 'setup' },
   { to: 'team', label: 'Team', icon: UsersRound, perm: 'staff.manage', group: 'setup' },
+  { to: 'plan', label: 'Plan & payment', icon: CreditCard, perm: 'settings.manage', group: 'setup' },
   { to: 'settings', label: 'Settings', icon: Settings, group: 'setup' },
 ];
 const GROUP_LABEL: Record<Exclude<NavGroup, 'daily'>, string> = { more: 'More tools', setup: 'Setup' };
@@ -49,7 +50,7 @@ const mark = `${import.meta.env.BASE_URL}brand/badge-black.svg`;
 const markOnDark = `${import.meta.env.BASE_URL}brand/badge-white.svg`;
 
 export function Shell() {
-  const { centre, role, can, canWrite, subscription, hasFeature, me } = useCentre();
+  const { centre, role, can, subscription, hasFeature, me } = useCentre();
   const [more, setMore] = useState(false);
   const location = useLocation();
   const items = NAV.filter((n) => (!n.perm || can(n.perm)) && (!n.feature || hasFeature(n.feature)));
@@ -75,6 +76,7 @@ export function Shell() {
   // New centre: the owner goes through "Set up your arena" first (once per visit; they can leave and come back)
   const settingUp = !centre.onboarded_at && can('settings.manage');
   const onSetup = location.pathname === `${base}/welcome`;
+  const onPlan = location.pathname === `${base}/plan`;
   useEffect(() => {
     if (!settingUp || onSetup) return;
     const k = `xs-setup-shown-${centre.id}`;
@@ -166,9 +168,21 @@ export function Shell() {
           <span className="gym">{centre.name}</span>
         </header>
         <main className="main">
-          {!canWrite && (
+          {centre.status !== 'active' && (
             <div style={{ marginBottom: 20 }}>
               <Notice tone="warn">This centre is suspended. You can view and export, but changes are paused.</Notice>
+            </div>
+          )}
+          {centre.status === 'active' && subscription?.ok === false && !onPlan && (
+            <div className="plan-banner bad" data-testid="plan-ended">
+              <span>Your XS Arena plan has ended. You can still view and export; {can('settings.manage') ? 'choose a plan to continue.' : 'ask the owner to choose a plan.'}</span>
+              {can('settings.manage') && <Link className="btn small primary" to={`${base}/plan`}>Choose plan</Link>}
+            </div>
+          )}
+          {subscription?.ok !== false && trialDays !== null && trialDays <= 7 && can('settings.manage') && !onPlan && (
+            <div className="plan-banner" data-testid="trial-banner">
+              <span>Free trial ends {trialDays === 0 ? 'today' : `in ${trialDays} day${trialDays === 1 ? '' : 's'}`}.</span>
+              <Link className="btn small primary" to={`${base}/plan`}>Choose plan</Link>
             </div>
           )}
           {settingUp && !onSetup && (
