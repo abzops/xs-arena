@@ -23,6 +23,8 @@ export function EasyStop() {
   const now = useNow();
   const [busy, setBusy] = useState<string | null>(null);
   const [bill, setBill] = useState<string | null>(null);
+  // Stopping can't be undone, so ask once first.
+  const [asking, setAsking] = useState<string | null>(null);
   const home = `/s/${centre.slug}`;
 
   if (floor.isPending) return <Loading rows={5} />;
@@ -30,6 +32,7 @@ export function EasyStop() {
   const playing = floor.data.resources.filter((r) => r.session);
 
   async function stop(sessionId: string, tabId: string | null | undefined) {
+    setAsking(null);
     setBusy(sessionId);
     try {
       const res = await command<{ tab_id: string }>('end_session', { p_centre: centre.id, p_session: sessionId });
@@ -58,8 +61,17 @@ export function EasyStop() {
               <span className="ez-right">{left !== null && <small className={left < 0 ? 'ez-bad' : 'muted'}>{left < 0 ? w.overBy(clock(-left)) : w.left(clock(left))}</small>}
                 {s.cost_paise != null && <b className="num">{formatINR(s.cost_paise)}</b>}</span>
             </div>
-            <button type="button" className="btn primary block ez-go" disabled={!!busy} onClick={() => void stop(s.id, s.tab_id)} data-testid="ez-stop-go">
-              <Receipt size={22} /> {busy === s.id ? w.stopping : w.stopIt(r.name)}</button>
+            {asking === s.id ? (
+              <div className="ez-confirm" role="group" aria-label={w.sure(r.name)} data-testid="ez-confirm">
+                <b>{w.sure(r.name)}</b>
+                <small className="muted">{w.sureSub}</small>
+                <button type="button" className="btn primary block ez-go" disabled={!!busy} onClick={() => void stop(s.id, s.tab_id)} data-testid="ez-yes">{w.yesStop}</button>
+                <button type="button" className="btn block ez-go" onClick={() => setAsking(null)} data-testid="ez-no">{w.noBack}</button>
+              </div>
+            ) : (
+              <button type="button" className="btn primary block ez-go" disabled={!!busy} onClick={() => setAsking(s.id)} data-testid="ez-stop-go">
+                <Receipt size={22} /> {busy === s.id ? w.stopping : w.stopIt(r.name)}</button>
+            )}
           </section>);
       })}</div>
       {bill && <BillSheet tabId={bill} onClose={() => { setBill(null); void qc.invalidateQueries({ queryKey: ['floor', centre.id] }); }} />}

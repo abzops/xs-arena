@@ -17,3 +17,7 @@
 /* Long button labels ("Stop Pool 1 and make the bill") wrap instead of pushing the card off a small phone. */
 .ez-appt { min-width: 0; }
 .ez-appt .ez-go { white-space: normal; text-align: center; line-height: 1.25; }
+/* Ask once before stopping a game (it can't be undone). */
+.ez-confirm { display: grid; gap: 10px; padding-top: 4px; }
+.ez-confirm > b { font-size: 1.25rem; }
+.ez-confirm > small { font-size: 0.95rem; line-height: 1.4; }

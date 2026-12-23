@@ -39,7 +39,7 @@ export default defineConfig(({ mode }) => {
   return {
     base: env.VITE_BASE_PATH || '/',
     define: { __SIGNUP_OPEN__: JSON.stringify(signupOpen) },
-    test: { environment: 'node', include: ['src/**/*.test.ts'] },
+    test: { environment: 'node', include: ['src/**/*.test.ts', 'src/**/*.test.tsx'] },
     plugins: [react(), ...(supabaseUrl ? [csp(supabaseUrl)] : [])],
     build: {
       target: 'es2022',
