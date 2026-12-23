@@ -91,7 +91,7 @@ type Prepared = {
 };
 
 // Test keys must never be used to "pay" for a real centre (only Xelorsoft test centres).
-const NOT_OPEN = 'XS503: online payment is not open yet. Please contact Xelorsoft at admin@xelorsoft.com.';
+const NOT_OPEN = 'XS503: online payment is not open yet. Please contact Xelorsoft at support@xelorsoft.com.';
 
 async function start(b: Record<string, unknown>, token: string) {
   const centre = String(b.centre_id ?? '');

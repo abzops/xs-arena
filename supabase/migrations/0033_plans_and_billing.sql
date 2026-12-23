@@ -77,6 +77,42 @@ begin
   end if;
 end $$;
 
+-- Direct table writes follow the plan too (these four are the only write policies; everything
+-- else goes through functions that call require_perm). After a plan ends the owner can still
+-- read everything, but can't change centre settings, customers or snacks until they pay.
+-- The plan is checked in WITH CHECK (not USING) so a blocked change is an error the app shows,
+-- not a silent "0 rows updated". Functions (billing, loyalty) run as owner and are not affected.
+drop policy if exists centres_update on public.centres;
+create policy centres_update on public.centres for update to authenticated
+  using (has_perm(id, 'settings.manage')) with check (has_perm(id, 'settings.manage') and subscription_ok(id));
+drop policy if exists customers_upd on public.customers;
+create policy customers_upd on public.customers for update to authenticated
+  using (has_perm(centre_id, 'customers.manage')) with check (has_perm(centre_id, 'customers.manage') and subscription_ok(centre_id));
+drop policy if exists prod_ins on public.products;
+create policy prod_ins on public.products for insert to authenticated
+  with check (has_perm(centre_id, 'inventory.manage') and subscription_ok(centre_id));
+drop policy if exists prod_upd on public.products;
+create policy prod_upd on public.products for update to authenticated
+  using (has_perm(centre_id, 'inventory.manage')) with check (has_perm(centre_id, 'inventory.manage') and subscription_ok(centre_id));
+
+-- has_feature() is now false once the plan ends, so the snacks add-on check (0027) would blame
+-- the add-on. Say what is really wrong.
+create or replace function public._enforce_snacks_addon()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  -- create_centre adds a starter snack list in the same transaction; that stays, ready for when the add-on is turned on
+  if tg_table_name = 'products' and tg_op = 'INSERT' and (select created_at from centres where id = new.centre_id) = now() then
+    return new;
+  end if;
+  if not subscription_ok(new.centre_id) then
+    raise exception 'XS402: Your XS Arena plan has ended. The owner can choose a plan in Settings → Plan to continue.' using errcode = '42501';
+  end if;
+  if not has_feature(new.centre_id, 'snacks') then
+    raise exception 'Snacks & stock is an add-on. The owner can add it from Settings → Plan.';
+  end if;
+  return new;
+end $$;
+
 -- ───────────────────────── 4. Limits ─────────────────────────
 -- Tables, consoles and tracks: checked whenever one becomes active (designer, setup, AI, anything).
 create or replace function public._resource_limit() returns trigger
@@ -230,7 +266,7 @@ grant execute on function public.prepare_saas_payment(uuid, text, text) to authe
 -- Service role only: Razorpay says the link is paid → switch plan and extend.
 create or replace function public.apply_saas_payment(p_link_id text, p_payment_id text, p_amount_paise int)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare p saas_payments; s centre_subscriptions; v_from timestamptz; v_to timestamptz;
+declare p saas_payments; s centre_subscriptions; v_from timestamptz; v_to timestamptz; v_left interval; v_ratio numeric;
 begin
   select * into p from saas_payments where link_id = p_link_id for update;
   if not found then raise exception 'XS404: payment not found' using errcode = 'P0001'; end if;
@@ -245,9 +281,21 @@ begin
     raise exception 'XS403: a test-mode payment cannot be applied to this centre' using errcode = '42501';
   end if;
   -- a new period starts when the current one ends (a trial's remaining days are kept)
-  v_from := greatest(now(),
-    case when s.status = 'trialing' then s.trial_ends_at end,
-    case when s.status in ('active','past_due') then s.paid_until end);
+  -- Days already bought are never lost, and never upgraded for free:
+  --  * trial days left are kept in full (the new period starts when the trial ends);
+  --  * paid days left on the same plan are kept in full;
+  --  * paid days left on another plan are converted by monthly price
+  --    (10 Starter days at ₹799 = 3.2 Pro days at ₹2,499), like XS Salon's saas_paid.
+  v_from := greatest(now(), case when s.status = 'trialing' then s.trial_ends_at end);
+  if s.status in ('active','past_due') and s.paid_until is not null and s.paid_until > v_from then
+    v_left := s.paid_until - v_from;
+    if s.plan is distinct from p.plan then
+      select o.price_month_paise::numeric / n.price_month_paise into v_ratio
+        from plans o, plans n where o.code = s.plan and n.code = p.plan;
+      v_left := make_interval(secs => extract(epoch from v_left) * coalesce(v_ratio, 1));
+    end if;
+    v_from := v_from + v_left;
+  end if;
   v_to := v_from + make_interval(months => p.months);
   update centre_subscriptions set plan = p.plan, status = 'active', paid_until = v_to, period = p.period, updated_at = now()
    where centre_id = p.centre_id;

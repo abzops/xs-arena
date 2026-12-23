@@ -22,6 +22,10 @@ export function errorMessage(error: unknown): string {
   if (/User already registered/i.test(raw)) return 'An account with this email already exists. Sign in instead.';
   if (/Password should be/i.test(raw)) return 'Use a password of at least 8 characters.';
   if (/rate limit/i.test(raw)) return 'Too many attempts. Wait a minute and try again.';
+  // Settings, customers and snacks are saved straight to their tables; after a plan ends the
+  // database refuses the change (row-level security, plans 2026). Staff without the right
+  // never see those edit buttons, so this is the plan.
+  if (/row-level security/i.test(raw)) return 'Changes are paused because the XS Arena plan has ended. The owner can choose a plan in Settings → Plan.';
   if (e?.code === '42501' || /permission denied/i.test(raw)) return 'You do not have permission to do this.';
   // Business rules raised by the database (RAISE EXCEPTION) are written for people.
   if (e?.code === 'P0001' && raw) return capitalise(raw);

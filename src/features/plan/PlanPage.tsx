@@ -19,6 +19,7 @@ type Feature = { plan: PlanCode; feature: string; limit_value: number | null };
 type Payment = { id: string; plan: PlanCode; period: Period; amount_paise: number; status: string; paid_at: string | null; period_end: string | null; created_at: string };
 
 const rupees = (paise: number) => formatINR(paise);
+const dayWord = (ms: number) => { const d = ms / 86_400_000; const n = d >= 10 ? Math.round(d) : Math.round(d * 10) / 10; return `${n} day${n === 1 ? '' : 's'}`; };
 const dateText = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 // The rows of the comparison, in brochure order.
@@ -87,7 +88,7 @@ export function PlanPage() {
           }
           if (r.status === 'expired' || r.status === 'cancelled') { setErr('That payment was not completed. You can try again.'); break; }
         } catch (e) { setErr(errorMessage(e)); break; }
-        if (i === 5) setErr('We have not received the payment yet. If money left your account, it will show here within a few minutes — or write to admin@xelorsoft.com.');
+        if (i === 5) setErr('We have not received the payment yet. If money left your account, it will show here within a few minutes — or write to support@xelorsoft.com.');
         await new Promise((r) => setTimeout(r, 2500));
       }
       setChecking(false);
@@ -118,6 +119,27 @@ export function PlanPage() {
   const trial = subscription?.status === 'trialing';
   const endIso = trial ? subscription?.trial_ends_at : subscription?.paid_until;
   const daysLeft = endIso ? Math.ceil((Date.parse(endIso) - now) / 86_400_000) : null;
+  // What a payment does to the days already bought (same rule as apply_saas_payment):
+  // trial days kept in full; paid days kept on the same plan, converted by monthly price on another.
+  const paidLeftMs = !trial && ok && subscription?.paid_until ? Math.max(0, Date.parse(subscription.paid_until) - now) : 0;
+  const trialLeftMs = trial && ok ? Math.max(0, Date.parse(subscription!.trial_ends_at) - now) : 0;
+  const oldPlan = list.find((x) => x.code === plan);
+  function carry(p: Plan) {
+    const months = period === 'year' ? 12 : 1;
+    let note: string | null = null; let startMs = now;
+    if (trialLeftMs > 0) {
+      startMs = now + trialLeftMs;
+      note = `Your ${dayWord(trialLeftMs)} of free trial are kept. ${p.name} starts on ${dateText(new Date(startMs).toISOString())}.`;
+    } else if (paidLeftMs > 0 && oldPlan) {
+      const conv = p.code === plan ? paidLeftMs : paidLeftMs * oldPlan.price_month_paise / p.price_month_paise;
+      startMs = now + conv;
+      note = p.code === plan
+        ? `Your ${dayWord(paidLeftMs)} left are kept; the new ${period === 'year' ? 'year' : 'month'} starts after them.`
+        : `Your ${dayWord(paidLeftMs)} left on ${oldPlan.name} count as ${dayWord(conv)} of ${p.name} (same value), then the new ${period === 'year' ? 'year' : 'month'} starts.`;
+    }
+    const end = new Date(startMs); end.setMonth(end.getMonth() + months);
+    return { note, until: dateText(end.toISOString()) };
+  }
   const u = usage.data;
   const lim = (f: string) => limits[f];
 
@@ -167,6 +189,8 @@ export function PlanPage() {
               <b className="tp">{rupees(price(p))}</b>
               <span className="tper">per {period === 'year' ? 'year' : 'month'}</span>
               <span className="tl">{p.tagline}</span>
+              {owner && (() => { const c = carry(p); return (
+                <span className="tcarry" data-testid={`carry-${p.code}`}>{c.note ? <>{c.note} </> : null}Runs until <b>{c.until}</b>.</span>); })()}
               {owner ? (
                 <button className={`btn ${p.code === 'pro' ? 'primary' : ''}`} disabled={!!busy || checking}
                   onClick={() => void choose(p.code)} data-testid={`choose-${p.code}`}>
