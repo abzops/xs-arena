@@ -9,10 +9,10 @@
 .book-live { padding: 14px; display: grid; gap: 8px; }
 .book-live-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .book-live-head h2 { font-size: var(--t-md); }
-.legend { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-sm); color: var(--graphite); }
-.legend .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-.legend .dot.free { background: var(--ok-vivid); }
-.legend .dot.busy { background: var(--info); margin-left: 6px; }
+.book-legend { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-sm); color: var(--graphite); }
+.book-legend .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.book-legend .dot.free { background: var(--ok-vivid); }
+.book-legend .dot.busy { background: var(--info); margin-left: 6px; }
 .book-map { width: 100%; height: auto; max-height: 300px; }
 
 .book-step { display: grid; gap: 12px; }

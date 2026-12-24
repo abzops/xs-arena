@@ -133,7 +133,7 @@ export function BookPage() {
             </div>
             {showMap && (
               <>
-                <span className="legend"><i className="dot free" /> Free <i className="dot busy" /> Busy</span>
+                <span className="book-legend"><i className="dot free" /> Free <i className="dot busy" /> Busy</span>
                 <FloorMap floor={floor} resources={mapRes.filter((r) => r.floor_id === floor.id)} activities={data.activities as unknown as Activity[]} mode="tv"
                   showMoney={false} showNames={false} busyText="Busy" highlight={activityId} className="book-map" />
               </>
