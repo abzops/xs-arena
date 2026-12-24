@@ -1,4 +1,5 @@
 -- XS Arena — plans that match the brochure, and Razorpay payment for them.
+-- Undo: supabase/rollback/0033_plans_and_billing.down.sql
 --
 -- Prices (per centre, ₹ a month / a year — yearly = 10 months):
 --   Starter ₹799 / ₹7,990 · Growth ₹1,999 / ₹19,990 · Pro ₹2,499 / ₹24,990
@@ -24,6 +25,9 @@ alter table public.plans alter column price_month_paise set not null, alter colu
 grant select on public.plans to anon;   -- public pricing on the landing page
 
 -- ───────────────────────── 2. Features and limits ─────────────────────────
+-- kept for the undo script (supabase/rollback/0033_plans_and_billing.down.sql)
+create table if not exists public._plan_features_before_0033 as table public.plan_features;
+alter table public._plan_features_before_0033 enable row level security;
 delete from public.plan_features;
 insert into public.plan_features(plan, feature, limit_value)
 select p.plan, f.feature, null from (values ('starter'), ('growth'), ('pro')) p(plan)
