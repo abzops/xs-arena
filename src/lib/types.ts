@@ -21,6 +21,7 @@ export type Subscription = {
   centre_id: string; plan: PlanCode; status: 'trialing' | 'active' | 'past_due' | 'cancelled'; trial_ends_at: string; paid_until: string | null;
   /** Can the centre work right now (trial running, or paid incl. 3 days' grace)? */
   ok?: boolean; period?: 'month' | 'year' | null;
+  notice?: import('./billingApi').EndNotice | null; access_end?: string | null;
 };
 export type Plan = { code: PlanCode; name: string; sort: number; price_month_paise: number; price_year_paise: number; tagline: string | null };
 export type Staff = {

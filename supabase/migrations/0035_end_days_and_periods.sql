@@ -388,7 +388,7 @@ begin
     v_stage := 'view_only';
   end if;
   return jsonb_build_object('kind', v_kind, 'stage', v_stage, 'ends_at', v_end, 'days_left', v_days,
-    'pay_by', v_until - interval '1 second', 'extra_days', _extra_days());
+    'pay_by', v_until - interval '1 second', 'extra_days', _extra_days(), 'today', v_today);
 end $$;
 revoke all on function public._end_notice(uuid) from public, anon;
 

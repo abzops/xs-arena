@@ -16,7 +16,9 @@ import { ROLE_LABEL } from '../lib/types';
 import { useCentre } from './centre';
 import { Avatar } from '../features/settings/CentreProfile';
 import { useWords } from '../features/easy/words';
-import { useView } from '../lib/view';
+import { EndNoticeBanner, EndNoticePopup } from '../components/end-notice/EndNotice';
+import { bannerWords, popupWords } from '../features/plan/endNoticeWords';
+import { useLang, useView } from '../lib/view';
 import { mediaUrl } from '../lib/media';
 
 type NavGroup = 'daily' | 'more' | 'setup';
@@ -59,6 +61,10 @@ export function Shell() {
   const [view, setView] = useView();
   const w = useWords();
   const easy = view === 'easy';
+  const [lang, setLang] = useLang();
+  // plan-end notice (0035): line at the top for everyone; popup once a day during the extra days
+  const notice = centre.status === 'active' ? subscription?.notice ?? null : null;
+  const owner = role === 'owner';
   const say = (label: string) => (easy ? ({ Home: w.home, Floor: w.floor, Bookings: w.bookings, Bills: w.bills } as Record<string, string>)[label] ?? label : label);
   const swap = () => { setView(easy ? 'full' : 'easy'); setMore(false); };
   useEffect(() => { document.documentElement.dataset.view = view; return () => { delete document.documentElement.dataset.view; }; }, [view]);
@@ -79,7 +85,7 @@ export function Shell() {
   const groupActive = (g: NavGroup) => items.some((n) => n.group === g && n.to && location.pathname.startsWith(link(n)));
   const startGuide = () => window.dispatchEvent(new CustomEvent('xs-guide'));
   const trialDays = subscription?.status === 'trialing'
-    ? Math.max(0, daysBetween(todayInCentre(centre.timezone), subscription.trial_ends_at.slice(0, 10)))
+    ? daysBetween(todayInCentre(centre.timezone), subscription.trial_ends_at.slice(0, 10))
     : null;
   const tab = () => setTransition('tab');
   const navigate = useNavigate();
@@ -130,7 +136,7 @@ export function Shell() {
         <div className="gym-block">
           <strong>{centre.name}</strong>
           <span>XS Arena · {ROLE_LABEL[role]}</span>
-          {trialDays !== null && <span>Trial ends in {trialDays} day{trialDays === 1 ? '' : 's'}</span>}
+          {trialDays !== null && trialDays >= 0 && <span>{trialDays === 0 ? 'Trial ends today' : trialDays === 1 ? 'Trial ends tomorrow' : `Trial ends in ${trialDays} days`}</span>}
         </div>
         {items.filter((n) => n.group === 'daily').map((n) => (
           <NavLink key={n.label} to={link(n)} end={!n.to} onClick={tab} title={n.label} className={n.to === 'ai' ? 'nav-ai' : undefined} data-guide={`nav-${n.to || 'home'}`}>
@@ -186,18 +192,13 @@ export function Shell() {
               <Notice tone="warn">This centre is suspended. You can view and export, but changes are paused.</Notice>
             </div>
           )}
-          {centre.status === 'active' && subscription?.ok === false && !onPlan && (
-            <div className="plan-banner bad" data-testid="plan-ended">
-              <span>Your XS Arena plan has ended. You can still view and export; {can('settings.manage') ? 'choose a plan to continue.' : 'ask the owner to choose a plan.'}</span>
-              {can('settings.manage') && <Link className="btn small primary" to={`${base}/plan`}>Choose plan</Link>}
-            </div>
+          {notice && !onPlan && (
+            <div className="end-banner-wrap"><EndNoticeBanner words={bannerWords(notice, owner ? `${base}/plan` : null, lang)} /></div>
           )}
-          {subscription?.ok !== false && trialDays !== null && trialDays <= 7 && can('settings.manage') && !onPlan && (
-            <div className="plan-banner" data-testid="trial-banner">
-              <span>Free trial ends {trialDays === 0 ? 'today' : `in ${trialDays} day${trialDays === 1 ? '' : 's'}`}.</span>
-              <Link className="btn small primary" to={`${base}/plan`}>Choose plan</Link>
-            </div>
-          )}
+          <EndNoticePopup show={!!notice && (notice.stage === 'pay_by' || notice.stage === 'last_day') && !onPlan}
+            seenKey={`xs-end-popup:${centre.id}`} day={notice?.today} lang={lang} onLang={setLang}
+            words={notice ? popupWords(notice, owner, null) : { en: { title: '', lines: [], primary: '' }, ml: { title: '', lines: [], primary: '' } }}
+            onPrimary={() => navigate(`${base}/plan`)} />
           {settingUp && !onSetup && (
             <div className="setup-banner" data-testid="setup-banner">
               <span>Your arena isn't fully set up yet.</span>

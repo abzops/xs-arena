@@ -22,3 +22,9 @@ export const startPayment = (centreId: string, plan: PlanCode, period: Period, r
 /** After Razorpay sends the owner back: asks Razorpay whether it's paid and applies it. */
 export const checkPayment = (centreId: string, paymentId: string) =>
   call<{ status: 'created' | 'paid' | 'expired' | 'cancelled'; paid_until?: string }>({ action: 'check', centre_id: centreId, payment_id: paymentId });
+
+/** The plan-end notice from centre_context (migration 0035). Dates are the server's, India time. */
+export type EndNotice = {
+  kind: 'trial' | 'plan'; stage: 'ending' | 'pay_by' | 'last_day' | 'view_only';
+  ends_at: string; days_left: number | null; pay_by: string; extra_days: number; today: string;
+};

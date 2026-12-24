@@ -147,3 +147,9 @@ select.input.sm { padding-right: 34px; background-position: right 12px center; }
 .plan-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   border-radius: 16px; padding: 12px 16px; margin-bottom: 18px; font-weight: 600; background: var(--paper-2); }
 .plan-banner.bad { background: var(--bad-bg); color: var(--bad); }
+.end-banner-wrap { margin-bottom: 16px; }
+/* Arena: compact line at the top. Pay sits beside the words; the shared end-notice.css is unchanged. */
+.end-banner-wrap .end-banner { padding: 6px 6px 6px 14px; gap: 8px 10px; flex-wrap: nowrap; }
+.end-banner-wrap .end-banner-text { flex: 1 1 auto; }
+.end-banner-wrap .end-banner-text .first { font-size: 1rem; }
+.end-banner-wrap .end-banner-pay { min-height: 2.75rem; padding: 0 16px; font-size: 1rem; }

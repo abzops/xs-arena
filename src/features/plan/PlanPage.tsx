@@ -12,6 +12,7 @@ import { errorMessage } from '../../lib/errors';
 import { formatINR } from '../../lib/money';
 import { rpc, supabase } from '../../lib/supabase';
 import { PLAN_LABEL, type Plan, type PlanCode } from '../../lib/types';
+import { statusWords } from './endNoticeWords';
 import './plan.css';
 
 type Usage = { resources: number; staff: number; ai_used: number };
@@ -134,7 +135,8 @@ export function PlanPage() {
             <b className="plan-name">XS Arena {PLAN_LABEL[plan]}{trial ? ' · free trial' : ''}</b>
             <span className={ok ? 'muted' : 'plan-bad'}>
               {!ok ? 'Ended. You can still see and export everything; choose a plan to make changes again.'
-                : trial ? `${daysLeft ?? 0} day${daysLeft === 1 ? '' : 's'} left · ends ${dateText(endIso!)}`
+                : subscription?.notice ? statusWords(subscription.notice)
+                : trial ? `${daysLeft === 0 ? 'Ends today' : daysLeft === 1 ? 'Ends tomorrow' : `${daysLeft ?? 0} days left`} · ends ${dateText(endIso!)}`
                 : endIso ? `Paid until ${dateText(endIso)}${subscription?.period === 'year' ? ' · yearly' : subscription?.period === 'month' ? ' · monthly' : ''}`
                 : 'Active'}
             </span>

@@ -116,6 +116,43 @@ begin
   perform pg_temp.eq('31 Jan + 2', _add_months_ist('2027-01-31 12:00+05:30', 2), '2027-03-31 12:00+05:30'::timestamptz);
 end $$;
 
+
+-- ================================================================ notices (popup + line at the top)
+-- Trial ending in 2 days, tomorrow, today (never "0 days": days_left 0 is shown as "today");
+-- ended (pay by …), last extra day, view only; suspended centres and Xelorsoft's demo: nothing.
+do $$
+declare c uuid; n jsonb; today_ist date := (now() at time zone 'Asia/Kolkata')::date;
+  noon timestamptz := ((today_ist)::timestamp + interval '12 hours') at time zone 'Asia/Kolkata';
+begin
+  c := pg_temp.centre('Days Notice', 'pro', 'trialing', null, noon + interval '5 days');
+  perform pg_temp.eq('no notice 5 days before', _end_notice(c), null::jsonb);
+  update centre_subscriptions set trial_ends_at = noon + interval '2 days' where centre_id = c;
+  n := _end_notice(c);
+  perform pg_temp.eq('ending', n->>'stage', 'ending'); perform pg_temp.eq('in 2 days', (n->>'days_left')::int, 2);
+  perform pg_temp.eq('trial kind', n->>'kind', 'trial');
+  update centre_subscriptions set trial_ends_at = noon + interval '1 day' where centre_id = c;
+  perform pg_temp.eq('tomorrow', (_end_notice(c)->>'days_left')::int, 1);
+  update centre_subscriptions set trial_ends_at = now() + interval '1 minute' where centre_id = c;
+  perform pg_temp.eq('today = 0', (_end_notice(c)->>'days_left')::int, 0);
+  update centre_subscriptions set trial_ends_at = noon - interval '1 day' where centre_id = c;
+  n := _end_notice(c);
+  perform pg_temp.eq('pay by', n->>'stage', 'pay_by');
+  perform pg_temp.eq('pay by = 23:59:59 IST of end day + 2', (n->>'pay_by')::timestamptz,
+    ((today_ist + 1)::timestamp + interval '23:59:59') at time zone 'Asia/Kolkata');   -- ended yesterday: + 2 days = tomorrow
+  perform pg_temp.eq('server date for once-a-day', n->>'today', today_ist::text);
+  update centre_subscriptions set trial_ends_at = noon - interval '2 days' where centre_id = c;
+  perform pg_temp.eq('last day', _end_notice(c)->>'stage', 'last_day');
+  perform pg_temp.eq('still works on the last day', subscription_ok(c), true);
+  update centre_subscriptions set trial_ends_at = noon - interval '3 days' where centre_id = c;
+  perform pg_temp.eq('view only', _end_notice(c)->>'stage', 'view_only');
+  perform pg_temp.eq('view only = not ok', subscription_ok(c), false);
+  update centres set status = 'suspended' where id = c;
+  perform pg_temp.eq('suspended: nothing', _end_notice(c), null::jsonb);
+  update centres set status = 'active' where id = c;
+  update centre_subscriptions set status = 'active', paid_until = null, trial_ends_at = now() - interval '9 days' where centre_id = c;
+  perform pg_temp.eq('complimentary (demo): nothing', _end_notice(c), null::jsonb);
+end $$;
+
 -- ================================================================ four payment cases after a trial (test_end_days 1–4)
 -- 1. Early: trial ends in 3 days, Starter paid now → added after the trial; the trial (Pro) stays until then.
 do $$
