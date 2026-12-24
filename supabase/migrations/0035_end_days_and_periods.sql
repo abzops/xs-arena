@@ -95,10 +95,12 @@ create function public._chain_end(p_centre uuid) returns timestamptz language sq
 $$;
 
 -- End of what the centre has: paid periods, trial, or an older paid date. 'infinity' = no end
--- (Xelorsoft's own demo, complimentary); null = no subscription at all.
+-- (Xelorsoft's own demo, complimentary); null = no subscription at all, or 'cancelled' (Arena has no
+-- cancel button: only Xelorsoft sets it, and it means no access; rule 3a.10's 2 days after a
+-- cancellation needs a cancel date, added when a cancel feature is built).
 create function public._access_end(p_centre uuid) returns timestamptz language sql stable security definer set search_path = public as $$
   select case
-    when s.centre_id is null then null
+    when s.centre_id is null or s.status = 'cancelled' then null
     when s.status = 'active' and s.paid_until is null and _chain_end(p_centre) is null then 'infinity'::timestamptz
     else nullif(greatest(coalesce(_chain_end(p_centre), '-infinity'), coalesce(s.trial_ends_at, '-infinity'),
                          coalesce(s.paid_until, '-infinity')), '-infinity'::timestamptz) end

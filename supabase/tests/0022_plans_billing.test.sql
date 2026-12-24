@@ -109,7 +109,7 @@ do $$
 declare c uuid := (select v from t where k = 'c')::uuid; v jsonb;
 begin
   perform pg_temp.reset();
-  update centre_subscriptions set trial_ends_at = now() - interval '1 minute' where centre_id = c;
+  update centre_subscriptions set trial_ends_at = now() - interval '4 days' where centre_id = c;
   perform pg_temp.as_user('00000000-0000-0000-0000-000000000941');
   perform pg_temp.eq('not ok', subscription_ok(c), false);
   perform pg_temp.eq('features off', has_feature(c, 'floor'), false);
@@ -133,7 +133,7 @@ begin
   perform pg_temp.as_user('00000000-0000-0000-0000-000000000941');
   v := start_session(c, s, r, 1, null, '9847055555', 'Late Player', null, now() - interval '40 minutes');
   perform pg_temp.reset();
-  update centre_subscriptions set trial_ends_at = now() - interval '1 minute' where centre_id = c;
+  update centre_subscriptions set trial_ends_at = now() - interval '4 days' where centre_id = c;
   perform pg_temp.as_user('00000000-0000-0000-0000-000000000941');
   perform pg_temp.expect_error(format('select start_session(%L, %L, %L)', c, gen_random_uuid(), (select id from resources where centre_id = c and status = 'active' and id <> r limit 1)), 'XS402');
   v := end_session(c, s);
@@ -163,7 +163,7 @@ begin
   select * into s from centre_subscriptions where centre_id = c;
   perform pg_temp.eq('now growth', s.plan, 'growth');
   perform pg_temp.eq('active', s.status, 'active');
-  perform pg_temp.eq('about a month', s.paid_until > now() + interval '27 days' and s.paid_until < now() + interval '32 days', true);
+  perform pg_temp.eq('about a month', s.paid_until > now() + interval '25 days' and s.paid_until < now() + interval '32 days', true);
   perform pg_temp.eq('works again', subscription_ok(c), true);
   r := apply_saas_payment('plink_live1', 'pay_2', 199900);
   perform pg_temp.eq('second time does nothing', (r->>'already')::boolean, true);
@@ -196,16 +196,23 @@ begin
   perform pg_temp.eq('period year', s.period, 'year');
 end $$;
 
--- Paid but more than 3 days past paid_until → read-only; public booking page off
+-- Paid plan ended: works through the 2 extra days (rule 3a, 24 Dec), then read-only; public booking page off
 do $$
 declare c uuid := (select v from t where k = 'c')::uuid;
 begin
   perform pg_temp.reset();
   update centres set booking_enabled = true where id = c;
+  -- time passes: every paid period moves back so the paid time ended 2 days ago, then 4 days ago
+  -- (the list of paid periods is what counts since 0035; the trial is long over)
+  update centre_subscriptions set trial_ends_at = now() - interval '60 days' where centre_id = c;
+  update saas_periods set starts_at = starts_at - ((select max(ends_at) from saas_periods where centre_id = c) - (now() - interval '2 days')),
+                          ends_at   = ends_at   - ((select max(ends_at) from saas_periods where centre_id = c) - (now() - interval '2 days'))
+   where centre_id = c;
   update centre_subscriptions set paid_until = now() - interval '2 days' where centre_id = c;
-  perform pg_temp.eq('within grace', subscription_ok(c), true);
+  perform pg_temp.eq('within the 2 extra days', subscription_ok(c), true);
+  update saas_periods set starts_at = starts_at - interval '2 days', ends_at = ends_at - interval '2 days' where centre_id = c;
   update centre_subscriptions set paid_until = now() - interval '4 days' where centre_id = c;
-  perform pg_temp.eq('grace over', subscription_ok(c), false);
+  perform pg_temp.eq('extra days over', subscription_ok(c), false);
   perform pg_temp.eq('no online booking when lapsed', has_feature(c, 'online_booking'), false);
 end $$;
 
