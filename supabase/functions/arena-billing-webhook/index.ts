@@ -46,7 +46,9 @@ Deno.serve(async (req) => {
   const res = await fetch(`${env('SUPABASE_URL')}/rest/v1/rpc/apply_saas_payment`, {
     method: 'POST',
     headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ p_link_id: String(link.id ?? ''), p_payment_id: pay.id ? String(pay.id) : null, p_amount_paise: Number(link.amount_paid ?? pay.amount) }),
+    // the time the customer paid counts (Razorpay's payment time, unix seconds), not when this message arrived
+    body: JSON.stringify({ p_link_id: String(link.id ?? ''), p_payment_id: pay.id ? String(pay.id) : null, p_amount_paise: Number(link.amount_paid ?? pay.amount),
+      p_paid_at: paidAt(pay.created_at) }),
   });
   const out = await res.json().catch(() => null) as { message?: string } | null;
   if (!res.ok) {
@@ -60,3 +62,9 @@ Deno.serve(async (req) => {
   console.log('arena-billing paid (webhook)', notes.centre_id ?? '');
   return reply(200, { ok: true });
 });
+
+/** Razorpay's payment time (unix seconds) as ISO, or null (the database then uses the time it heard of it). */
+function paidAt(v: unknown): string | null {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 1_600_000_000 ? new Date(n * 1000).toISOString() : null;
+}

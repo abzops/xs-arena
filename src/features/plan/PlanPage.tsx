@@ -6,7 +6,7 @@ import { Check, Minus, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useCentre } from '../../app/centre';
-import { Loading, Notice, Segmented, useToast } from '../../components/ui';
+import { Loading, Notice, Segmented, Sheet, useToast } from '../../components/ui';
 import { checkPayment, startPayment, type Period } from '../../lib/billingApi';
 import { errorMessage } from '../../lib/errors';
 import { formatINR } from '../../lib/money';
@@ -41,6 +41,7 @@ export function PlanPage() {
   const [params, setParams] = useSearchParams();
   const [period, setPeriod] = useState<Period>(subscription?.period === 'year' ? 'year' : 'month');
   const [busy, setBusy] = useState<PlanCode | null>(null);
+  const [paying, setPaying] = useState<PlanCode | null>(null);   // pay sheet open for this plan
   const [checking, setChecking] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
@@ -119,27 +120,6 @@ export function PlanPage() {
   const trial = subscription?.status === 'trialing';
   const endIso = trial ? subscription?.trial_ends_at : subscription?.paid_until;
   const daysLeft = endIso ? Math.ceil((Date.parse(endIso) - now) / 86_400_000) : null;
-  // What a payment does to the days already bought (same rule as apply_saas_payment):
-  // trial days kept in full; paid days kept on the same plan, converted by monthly price on another.
-  const paidLeftMs = !trial && ok && subscription?.paid_until ? Math.max(0, Date.parse(subscription.paid_until) - now) : 0;
-  const trialLeftMs = trial && ok ? Math.max(0, Date.parse(subscription!.trial_ends_at) - now) : 0;
-  const oldPlan = list.find((x) => x.code === plan);
-  function carry(p: Plan) {
-    const months = period === 'year' ? 12 : 1;
-    let note: string | null = null; let startMs = now;
-    if (trialLeftMs > 0) {
-      startMs = now + trialLeftMs;
-      note = `Your ${dayWord(trialLeftMs)} of free trial are kept. ${p.name} starts on ${dateText(new Date(startMs).toISOString())}.`;
-    } else if (paidLeftMs > 0 && oldPlan) {
-      const conv = p.code === plan ? paidLeftMs : paidLeftMs * oldPlan.price_month_paise / p.price_month_paise;
-      startMs = now + conv;
-      note = p.code === plan
-        ? `Your ${dayWord(paidLeftMs)} left are kept; the new ${period === 'year' ? 'year' : 'month'} starts after them.`
-        : `Your ${dayWord(paidLeftMs)} left on ${oldPlan.name} count as ${dayWord(conv)} of ${p.name} (same value), then the new ${period === 'year' ? 'year' : 'month'} starts.`;
-    }
-    const end = new Date(startMs); end.setMonth(end.getMonth() + months);
-    return { note, until: dateText(end.toISOString()) };
-  }
   const u = usage.data;
   const lim = (f: string) => limits[f];
 
@@ -184,16 +164,14 @@ export function PlanPage() {
           const current = !trial && ok && p.code === plan;
           return (
             <article key={p.code} className={`plan-tier ${p.code}`} data-testid={`plan-${p.code}`}>
-              {p.code === 'pro' && <span className="plan-badge">Best value</span>}
+              {p.code === 'pro' && <span className="plan-badge">Recommended</span>}
               <span className="tn">{p.name}</span>
               <b className="tp">{rupees(price(p))}</b>
               <span className="tper">per {period === 'year' ? 'year' : 'month'}</span>
               <span className="tl">{p.tagline}</span>
-              {owner && (() => { const c = carry(p); return (
-                <span className="tcarry" data-testid={`carry-${p.code}`}>{c.note ? <>{c.note} </> : null}Runs until <b>{c.until}</b>.</span>); })()}
               {owner ? (
                 <button className={`btn ${p.code === 'pro' ? 'primary' : ''}`} disabled={!!busy || checking}
-                  onClick={() => void choose(p.code)} data-testid={`choose-${p.code}`}>
+                  onClick={() => { setErr(null); setPaying(p.code); }} data-testid={`choose-${p.code}`}>
                   {busy === p.code ? 'Opening Razorpay…' : current ? 'Renew' : `Choose ${p.name}`}
                 </button>
               ) : <span className="muted tsm">{current ? 'Current plan' : ''}</span>}
@@ -228,6 +206,11 @@ export function PlanPage() {
 
       <p className="muted tsm plan-secure"><ShieldCheck size={16} /> Pay by UPI, card or net banking on Razorpay. XS Arena never sees your card or bank details.</p>
 
+      {paying && (
+        <PaySheet centreId={centre.id} plan={list.find((x) => x.code === paying)!} period={period} trial={trial}
+          busy={busy === paying} onPay={() => void choose(paying)} onClose={() => setPaying(null)} />
+      )}
+
       {owner && !!payments.data?.length && (
         <section className="card stack">
           <h2>Payments</h2>
@@ -242,6 +225,46 @@ export function PlanPage() {
         </section>
       )}
     </div>
+  );
+}
+
+type Quote = { kind: 'new' | 'renewal' | 'upgrade'; start: string; end: string; list: number; credit: number; cash: number; bonus_seconds: number };
+const whenText = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+
+/** Before paying: the real start, end and amount (the same quote the payment uses), then the Pay button. */
+function PaySheet({ centreId, plan, period, trial, busy, onPay, onClose }: {
+  centreId: string; plan: Plan; period: Period; trial: boolean; busy: boolean; onPay: () => void; onClose: () => void;
+}) {
+  const quote = useQuery({
+    queryKey: ['saas-quote', centreId, plan.code, period],
+    queryFn: () => rpc<Quote>('quote_saas_payment', { p_centre: centreId, p_plan: plan.code, p_period: period }),
+    staleTime: 0, gcTime: 0,
+  });
+  const q = quote.data;
+  const [now] = useState(() => Date.now());
+  return (
+    <Sheet title={`${plan.name} · ${period === 'year' ? '1 year' : '1 month'}`} onClose={onClose}>
+      {quote.isPending && <Loading rows={3} />}
+      {quote.error && <Notice tone="bad">{errorMessage(quote.error)}</Notice>}
+      {q && (
+        <div className="stack pay-sheet" data-testid="pay-sheet">
+          <dl className="pay-dates">
+            <div><dt>Starts</dt><dd data-testid="pay-start">{whenText(q.start)}</dd></div>
+            <div><dt>Ends</dt><dd data-testid="pay-end">{whenText(q.end)}</dd></div>
+            <div><dt>You pay</dt><dd className="num" data-testid="pay-amount">{rupees(q.cash)}</dd></div>
+          </dl>
+          <ul className="pay-why muted">
+            {Date.parse(q.start) > now + 60_000 && <li>{trial ? 'Your free trial' : 'Your current plan'} stays until it starts.</li>}
+            {Date.parse(q.start) < now - 60_000 && <li>It starts {dayWord(now - Date.parse(q.start))} back: the extra days after your plan ended are counted.</li>}
+            {q.credit > 0 && q.cash < q.list && <li>{rupees(q.credit)} not yet used on your current plan comes off the price of {rupees(q.list)}.</li>}
+            {q.bonus_seconds > 0 && <li>Your unused {rupees(q.credit)} adds {dayWord(q.bonus_seconds * 1000)} to {plan.name}.</li>}
+            <li>Nothing renews by itself. No GST is added.</li>
+          </ul>
+          <button className="btn primary block" disabled={busy} onClick={onPay} data-testid="pay-go">
+            {busy ? 'Opening Razorpay…' : `Pay ${rupees(q.cash)} on Razorpay`}</button>
+        </div>
+      )}
+    </Sheet>
   );
 }
 

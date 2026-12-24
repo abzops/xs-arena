@@ -32,8 +32,6 @@
 .plan-tier .tper { font-size: var(--t-xs); color: var(--graphite); }
 .plan-tier.pro .tper, .plan-tier.pro .tl { color: #C9C9D1; }
 .plan-tier .tl { font-size: var(--t-sm); margin-bottom: 6px; }
-.plan-tier .tcarry { font-size: var(--t-xs); line-height: 1.4; color: var(--graphite); margin-bottom: 10px; max-width: 26ch; }
-.plan-tier.pro .tcarry { color: #C9C9D1; }
 .plan-tier .btn { width: 100%; }
 .plan-tier.pro .btn.primary { background: #7C5CFF; color: #fff; }
 .plan-badge { position: absolute; top: 14px; background: #7C5CFF; color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .12em;
@@ -61,3 +59,10 @@
   .plan-cmp td { width: 20%; padding: 10px 2px; font-size: var(--t-xs); }
 }
 
+
+/* pay sheet: dates first */
+.pay-dates { display: grid; gap: 10px; margin: 0; }
+.pay-dates > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--paper-2); }
+.pay-dates dt { color: var(--graphite); }
+.pay-dates dd { margin: 0; font-weight: 700; text-align: right; }
+.pay-why { margin: 0; padding-left: 18px; font-size: var(--t-sm); display: grid; gap: 4px; }

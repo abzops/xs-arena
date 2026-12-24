@@ -88,6 +88,7 @@ function safeReturnUrl(raw: unknown): URL {
 type Prepared = {
   centre_id: string; centre_name: string; centre_phone: string | null; slug: string; user_id: string; email: string | null;
   plan: string; plan_name: string; period: 'month' | 'year'; months: number; amount_paise: number; billing_test: boolean;
+  quote: { start: string; end: string; kind: string; credit: number; cash: number; valid_until: string | null };
 };
 
 // Test keys must never be used to "pay" for a real centre (only Xelorsoft test centres).
@@ -108,7 +109,7 @@ async function start(b: Record<string, unknown>, token: string) {
   // 2. Record the attempt.
   const [row] = await rest('/rest/v1/saas_payments', {
     method: 'POST', headers: { prefer: 'return=representation' },
-    body: JSON.stringify({ centre_id: centre, plan: p.plan, period: p.period, months: p.months, amount_paise: p.amount_paise, created_by: p.user_id, mode }),
+    body: JSON.stringify({ centre_id: centre, plan: p.plan, period: p.period, months: p.months, amount_paise: p.amount_paise, created_by: p.user_id, mode, quote: p.quote }),
   }) as Array<{ id: string }>;
 
   // 3. Make the payment link. It returns to the app with ?billing=<row id>.
@@ -124,7 +125,8 @@ async function start(b: Record<string, unknown>, token: string) {
       ...(/^\+?\d{10,13}$/.test(contact) ? { contact } : {}),
     },
     notify: { sms: false, email: false }, reminder_enable: false,
-    expire_by: Math.floor(Date.now() / 1000) + 60 * 60,
+    // an hour, or until the dates on the pay sheet stop holding (end of the last extra day), at least 16 min (Razorpay's minimum)
+    expire_by: linkExpiry(p.quote?.valid_until ?? null),
     notes: { product: 'xs-arena', centre_id: centre, saas_payment_id: row.id, plan: p.plan, period: p.period },
     callback_url: ret.toString(), callback_method: 'get',
   });
@@ -151,10 +153,11 @@ async function check(b: Record<string, unknown>, token: string) {
   const link = await razorpay('GET', `/payment_links/${encodeURIComponent(row.link_id)}`);
   const status = String(link.status ?? '');
   if (status === 'paid') {
-    const pays = (link.payments as Array<{ payment_id: string; status: string; amount: number }> | null) ?? [];
+    const pays = (link.payments as Array<{ payment_id: string; status: string; amount: number; created_at?: number }> | null) ?? [];
     const pay = pays.find((x) => x.status === 'captured') ?? pays[0];
     const r = await rest('/rest/v1/rpc/apply_saas_payment', {
-      method: 'POST', body: JSON.stringify({ p_link_id: row.link_id, p_payment_id: pay?.payment_id ?? null, p_amount_paise: Number(link.amount_paid) }),
+      method: 'POST', body: JSON.stringify({ p_link_id: row.link_id, p_payment_id: pay?.payment_id ?? null, p_amount_paise: Number(link.amount_paid),
+        p_paid_at: pay?.created_at ? new Date(pay.created_at * 1000).toISOString() : null }),
     }) as { paid_until: string };
     console.log('arena-billing paid (check)', b.centre_id);
     return { status: 'paid', paid_until: r.paid_until };
@@ -195,3 +198,10 @@ Deno.serve(async (req) => {
     return json(status, { error: e instanceof ApiError ? e.message : 'XS500: something went wrong. Please try again.' });
   }
 });
+
+export function linkExpiry(validUntil: string | null, now = Date.now()): number {
+  const hour = now + 60 * 60 * 1000;
+  const until = validUntil ? Date.parse(validUntil) : NaN;
+  const t = Number.isFinite(until) ? Math.min(hour, until) : hour;
+  return Math.floor(Math.max(t, now + 16 * 60 * 1000) / 1000);
+}

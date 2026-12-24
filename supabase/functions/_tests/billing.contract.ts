@@ -13,7 +13,9 @@ const ok = (name: string, cond: unknown, seen?: unknown) => {
 type Call = { path: string; method: string; body: any; auth: string | null };
 const rzp: Call[] = [], db: Call[] = [];
 let linkStatus = 'created';
+const VALID = new Date(Date.now() + 30 * 60 * 1000).toISOString();
 let prepared: Record<string, unknown> = {
+  quote: { start: '2027-01-01T00:00:00Z', end: '2027-02-01T00:00:00Z', kind: 'new', credit: 0, cash: 2499000, valid_until: VALID },
   centre_id: '11111111-1111-1111-1111-111111111111', centre_name: 'G7 Gaming', centre_phone: '9847000000', slug: 'g7',
   user_id: '22222222-2222-2222-2222-222222222222', email: 'owner@example.com',
   plan: 'pro', plan_name: 'Pro', period: 'year', months: 12, amount_paise: 2499000, billing_test: false,
@@ -24,7 +26,7 @@ const s1 = Deno.serve({ port: 8811, onListen() {} }, async (req) => {
   rzp.push({ path: u.pathname, method: req.method, body, auth: req.headers.get('authorization') });
   if (req.method === 'POST' && u.pathname === '/v1/payment_links') return Response.json({ id: 'plink_1', short_url: 'https://rzp.io/i/abc' });
   if (req.method === 'GET' && u.pathname === '/v1/payment_links/plink_1')
-    return Response.json({ id: 'plink_1', status: linkStatus, amount_paid: linkStatus === 'paid' ? 2499000 : 0, payments: linkStatus === 'paid' ? [{ payment_id: 'pay_9', status: 'captured', amount: 2499000 }] : [] });
+    return Response.json({ id: 'plink_1', status: linkStatus, amount_paid: linkStatus === 'paid' ? 2499000 : 0, payments: linkStatus === 'paid' ? [{ payment_id: 'pay_9', status: 'captured', amount: 2499000, created_at: 1798000000 }] : [] });
   return Response.json({ error: { description: 'not found' } }, { status: 404 });
 });
 const s2 = Deno.serve({ port: 8812, onListen() {} }, async (req) => {
@@ -68,6 +70,9 @@ await run('arena-billing', LIVE, async () => {
   ok('link returns to the plan page with ?billing=', link.body.callback_url === `https://arena.xelorsoft.com/s/g7/plan?billing=${PAYROW}`, link.body.callback_url);
   ok('description names plan and centre', link.body.description === 'XS Arena Pro (1 year) for G7 Gaming', link.body.description);
   ok('Razorpay basic auth from secrets', link.auth === `Basic ${btoa('rzp_live_X:secret')}`);
+  ok('the pay sheet quote is stored with the payment', (ins.body.quote as { start?: string })?.start === '2027-01-01T00:00:00Z', ins.body.quote);
+  ok('link closes when the quoted dates stop holding (≤ valid_until, ≥ 16 min)',
+    link.body.expire_by <= Math.floor(Date.parse(VALID) / 1000) && link.body.expire_by >= Math.floor(Date.now() / 1000) + 15 * 60, link.body.expire_by);
   const bad = await call({ ...START, return_url: 'https://evil.example/x' });
   ok('foreign return address refused', bad.status === 400, bad.body);
   const noTok = await call(START, undefined, '');
@@ -82,6 +87,7 @@ await run('arena-billing', LIVE, async () => {
   const ap = db.filter((c) => c.path.includes('apply_saas_payment')).pop()!;
   ok('check: paid link applied', c2.body.status === 'paid' && c2.body.paid_until === '2027-12-31T18:29:59Z', c2.body);
   ok('apply uses Razorpay amount + payment id, service key', ap.body.p_amount_paise === 2499000 && ap.body.p_payment_id === 'pay_9' && ap.auth === 'Bearer service', ap.body);
+  ok('check: the time the customer paid is passed on', ap.body.p_paid_at === new Date(1798000000 * 1000).toISOString(), ap.body.p_paid_at);
   const st = await call({ action: 'status' });
   ok('status: configured live', st.body.configured === true && st.body.mode === 'live', st.body);
 });
@@ -113,7 +119,7 @@ const hook = async (evt: unknown, sig?: string) => {
 };
 const paid = (product: string) => ({ event: 'payment_link.paid', payload: {
   payment_link: { entity: { id: 'plink_1', amount_paid: 2499000, notes: { product, centre_id: START.centre_id } } },
-  payment: { entity: { id: 'pay_9', amount: 2499000 } } } });
+  payment: { entity: { id: 'pay_9', amount: 2499000, created_at: 1798000000 } } } });
 await run('arena-billing-webhook', { RAZORPAY_WEBHOOK_SECRET: SECRET }, async () => {
   const n = db.length;
   const r1 = await hook(paid('xs-arena'), 'deadbeef');
@@ -125,6 +131,7 @@ await run('arena-billing-webhook', { RAZORPAY_WEBHOOK_SECRET: SECRET }, async ()
   const r4 = await hook(paid('xs-arena'));
   const ap = db.filter((c) => c.path.includes('apply_saas_payment')).pop()!;
   ok('webhook: XS Arena payment applied', r4.status === 200 && r4.body.ok === true && ap.body.p_link_id === 'plink_1' && ap.body.p_amount_paise === 2499000, r4.body);
+  ok('webhook: the time the customer paid is passed on', ap.body.p_paid_at === new Date(1798000000 * 1000).toISOString(), ap.body.p_paid_at);
 });
 
 await s1.shutdown(); await s2.shutdown();
