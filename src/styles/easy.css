@@ -1,7 +1,7 @@
 /* Easy view: bigger letters, stronger contrast, large touch areas, one thing at a time. */
 html[data-view="easy"] { font-size: 118.75%; --graphite: #55555C; --t-xs: 0.8125rem; --t-sm: 0.9rem; }
 html[data-view="easy"][data-theme="dark"] { --graphite: #C4C4CB; }
-html[data-view="easy"] .tabbar a, html[data-view="easy"] .tabbar button { font-size: 0.72rem; color: var(--ink); }
+html[data-view="easy"] .tabbar a, html[data-view="easy"] .tabbar button { font-size: min(0.72rem, 14px); color: var(--ink); }  /* capped so "Bookings" fits a 360 px phone with large text */
 html[data-view="easy"] .btn, html[data-view="easy"] .input { min-height: 54px; }
 html[data-view="easy"] .btn.small, html[data-view="easy"] .input.sm, html[data-view="easy"] .chip { min-height: 46px; }
 

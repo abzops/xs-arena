@@ -158,7 +158,8 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
 }
 .tabbar a, .tabbar button {
   position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0;
-  font-size: 0.625rem; font-weight: 600; letter-spacing: 0.01em; color: color-mix(in srgb, var(--graphite) 90%, transparent);
+  /* capped: with a phone's large text "Bookings" was cut to "Bookin…" on a 360 px screen */
+  font-size: min(0.625rem, 12px); font-weight: 600; letter-spacing: 0.01em; color: color-mix(in srgb, var(--graphite) 90%, transparent);
   text-decoration: none; background: none; border: 0; border-radius: 999px; cursor: pointer;
   transition: color 120ms ease, transform 120ms var(--ease-out);
 }
@@ -218,10 +219,11 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
   .sidebar .gym-block strong { font-size: var(--t-sm); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sidebar .gym-block span { font-size: var(--t-xs); color: var(--nav-muted); }
   .sidebar .nav-label { display: inline; }
-  .sidebar .signout .nav-label { display: flex; flex: 1; align-items: center; }
+  .sidebar .signout .nav-label { display: flex; flex: 1; align-items: center; text-align: left; }  /* a long label that wraps (large text) lines up left like the others */
   .sidebar a, .sidebar .signout {
     display: flex; align-items: center; justify-content: flex-start; gap: 12px;
-    width: auto; height: 42px; padding: 0 12px; border-radius: var(--r); font-weight: 500;
+    width: auto; height: auto; min-height: 42px; padding: 6px 12px; line-height: 1.3;  /* grows if a label wraps (large text) */
+    border-radius: var(--r); font-weight: 500;
   }
   .sidebar a.active { font-weight: 600; }
   .main { padding: 32px 36px 56px; }
@@ -378,9 +380,11 @@ button.item:disabled { cursor: default; }
 .item { transition: background-color 80ms ease; }
 .item:active { background: var(--paper-2); }
 .item .main-col { flex: 1; min-width: 0; display: grid; gap: 1px; }
-.item .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* up to two lines, then cut: with large text a name like "Rahul Krishnan" was cut on one line */
+.item .title { font-weight: 600; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .item .meta { display: flex; flex-wrap: wrap; column-gap: 12px; font-size: var(--t-sm); color: var(--graphite); min-width: 0; }
-.item .meta > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* each piece wraps as a whole; a piece longer than the line wraps inside instead of being cut */
+.item .meta > * { white-space: normal; min-width: 0; }
 .item .end-col { text-align: right; display: grid; gap: 4px; justify-items: end; flex: none; }
 .avatar {
   width: 40px; height: 40px; border-radius: 50%; flex: none;

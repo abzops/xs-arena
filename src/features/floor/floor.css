@@ -95,7 +95,7 @@
 .fslot:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .fslot:active { transform: scale(.96); }
 .fslot .slot-name { font-size: 1.25rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fslot.long .slot-name { font-size: .82rem; font-weight: 700; }
+.fslot.long .slot-name { font-size: .82rem; font-weight: 700; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }  /* a name like "Drift track" shows on two lines, not cut */
 .fslot .slot-status { font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; opacity: .95; }
 .fslot .slot-who { font-size: 10.5px; opacity: .85; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fslot.tone-free { background: color-mix(in srgb, var(--fm-free) 10%, var(--paper)); color: color-mix(in srgb, var(--fm-free) 70%, var(--ink)); }

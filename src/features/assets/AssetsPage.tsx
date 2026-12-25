@@ -65,10 +65,11 @@ export function AssetsPage() {
   return (
     <div className="stack lg">
       <div className="page-head"><h1>Assets</h1></div>
-      <Segmented label="Section" value={tab} onChange={setTab} options={[
+      {/* sideways scroller, as on Customers: three tabs don't fit a 360 px phone with large text */}
+      <div className="scroll-x"><Segmented label="Section" value={tab} onChange={setTab} options={[
         { value: 'items', label: 'Equipment' }, { value: 'stations', label: 'Tables & consoles' },
         { value: 'repairs', label: `Repairs${openTickets ? ` (${openTickets})` : ''}` },
-      ]} />
+      ]} /></div>
       {tab === 'items' && <EquipmentTab canEdit={can('inventory.manage')} />}
       {tab === 'stations' && <StationsTab canEdit={can('inventory.manage')} />}
       {tab === 'repairs' && <TicketsList />}

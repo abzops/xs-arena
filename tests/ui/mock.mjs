@@ -47,8 +47,9 @@ export const resources = [
 const floor = { id: floorId, name: 'Main floor', width: 2600, height: 700, outline: [[0, 0], [2600, 0], [2600, 700], [0, 700]], fixtures: [], version: 3 };
 const day = new Date(now + 5.5 * 3600e3).toISOString().slice(0, 10);
 const bookings = [{ id: 'b1', activity_id: 'a-snooker', activity: 'Snooker', color: '#16A34A', name: 'Vishnu', phone: '+919800000011', party_size: 2,
-  starts_at: iso(now + 3 * 3600e3), ends_at: iso(now + 4 * 3600e3), minutes: 60, status: 'confirmed', source: 'online', estimate_paise: 20000, advance_paise: 0,
-  paid_paise: 0, payment_status: 'pay_at_counter', code: 'K7Q2', resource_id: null, resource: null, session_id: null, session_status: null, game: null }];
+  starts_at: `${day}T19:00:00+05:30`, ends_at: `${day}T20:00:00+05:30`, minutes: 60, status: 'confirmed', source: 'online', estimate_paise: 20000, advance_paise: 0,
+  paid_paise: 0, payment_status: 'pay_at_counter', code: 'K7Q2', resource_id: null, resource: null, session_id: null, session_status: null, game: null,
+  note: null, created_at: iso(now - 864e5), arrived_at: null, seated_at: null }];
 export const floorState = () => ({ server_time: iso(Date.now()), floors: [floor], activities, resources, waitlist: [], bookings,
   open_tabs: [{ id: 'tab-Rahul', label: 'Snooker 1', opened_at: iso(now - 25 * 60e3), customer: 'Rahul', live: true }] });
 
@@ -70,7 +71,7 @@ const expenses = [{ id: 'e1', centre_id: centre.id, category: 'Electricity', amo
   created_at: iso(now - 3600e3), created_by: userId, void_at: null, void_reason: null, photo_path: null, recurring_id: null, created_by_name: 'Anil' }];
 const bills = [{ id: 'bill1', centre_id: centre.id, bill_no: 'CC-0012', status: 'paid', total_paise: 37000, paid_paise: 37000, subtotal_paise: 37000, discount_paise: 0,
   created_at: iso(now - 2 * 3600e3), customer_id: null, customers: { full_name: 'Rahul', phone: '+919800000012' }, tab_id: 'tab-old', void_at: null,
-  lines: { games: [{ resource: 'Snooker 2', minutes: 90, amount_paise: 30000 }], items: [{ name: 'Soft drink', qty: 2, amount_paise: 8000 }] } }];
+  lines: { games: [{ resource: 'Snooker 2', activity: 'Snooker', minutes: 90, amount_paise: 30000 }], items: [{ name: 'Soft drink', qty: 2, amount_paise: 8000 }] } }];
 const customers = [{ id: 'c1', centre_id: centre.id, customer_no: 1, full_name: 'Rahul Krishnan', phone: '+919800000012', email: null, visit_count: 7, last_visit_at: iso(now - 864e5),
   total_spent_paise: 260000, points: 120, tags: [], notes: null, created_at: '2026-11-21T05:00:00Z', status: 'active' }];
 
@@ -88,12 +89,18 @@ export function body(url, method = 'GET', post = null) {
   if (rpc === 'floor_state') return floorState();
   if (rpc === 'dashboard_summary') return summary();
   if (rpc === 'plan_usage') return { resources: 6, staff: 1, ai_used: 12 };
-  if (rpc === 'quote_saas_payment') return { kind: 'new', start: state.subscription.trial_ends_at, end: iso(Date.parse(state.subscription.trial_ends_at) + 31 * 864e5),
-    list: 249900, credit: 0, cash: 249900, bonus_seconds: 0, months: 1 };
+  if (rpc === 'quote_saas_payment') {
+    const a = JSON.parse(post || '{}'), pl = plans.find((x) => x.code === a.p_plan) ?? plans[2], year = a.p_period === 'year';
+    const price = year ? pl.price_year_paise : pl.price_month_paise, start = state.subscription.trial_ends_at;
+    return { kind: 'new', start, end: iso(Date.parse(start) + (year ? 365 : 31) * 864e5), list: price, credit: 0, cash: price, bonus_seconds: 0, months: year ? 12 : 1 };
+  }
   if (rpc === 'bookings_for_day') return bookings;
-  if (rpc === 'booking_day_grid') return { day, slots: [], activities: activities.map((a) => ({ id: a.id, name: a.name, color: a.color, total: 2 })) };
+  if (rpc === 'booking_day_grid') return { open: `${day}T10:00:00+05:30`, close: `${day}T23:00:00+05:30`, step_minutes: 30, server_time: iso(Date.now()),
+    activities: activities.map((a, i) => ({ id: a.id, name: a.name, color: a.color, capacity: 2, load: Array.from({ length: 26 }, (_, k) => (k === 10 + i ? 1 : 0)) })) };
   if (rpc === 'current_shift') return null;
-  if (rpc === 'day_summary') return { day, revenue_paise: 425000, bills: 9, voids: [], discounts: [], by_method: { cash: 250000, upi: 150000 } };
+  if (rpc === 'day_summary') return { date: day, centre: centre.name, revenue_paise: 425000, expenses_paise: 320000, net_paise: 105000, discount_paise: 0, bills: 9, customers: 8,
+    games: 11, snacks_paise: 30000, unpaid_paise: 45000, bookings: 1, by_game: [{ name: 'Snooker', amount_paise: 200000, games: 5 }, { name: 'Pool', amount_paise: 125000, games: 4 }],
+    by_method: { cash: 250000, upi: 150000 }, alerts: [] };
   if (rpc === 'loyalty_settings_get') return { enabled: false };
   if (rpc === 'push_public_key') return null;
   if (rpc) return null;
