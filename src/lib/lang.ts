@@ -2,7 +2,7 @@
 // chose Malayalam; everything follows it, never both at once. Settings → Language, Easy view, the
 // plan-end popup, the Plan page, the guide and XS AI all change this same setting.
 // From XS Gym's src/lib/lang.ts (561869b); Arena's earlier per-screen choices are carried over once.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 
 export type Lang = 'en' | 'ml';
 
@@ -25,15 +25,15 @@ export function setLang(l: Lang) {
   window.dispatchEvent(new CustomEvent(EVENT, { detail: l }));
 }
 
-/** Current language; every screen using it switches together. */
+function subscribe(on: () => void) {
+  window.addEventListener(EVENT, on);
+  window.addEventListener('storage', on);   // another tab changed it
+  return () => { window.removeEventListener(EVENT, on); window.removeEventListener('storage', on); };
+}
+
+/** Current language; every screen reads the same store, so all switch together (none can miss a change). */
 export function useLang(): [Lang, (l: Lang) => void] {
-  const [lang, set] = useState<Lang>(getLang);
-  useEffect(() => {
-    const on = () => set(getLang());
-    window.addEventListener(EVENT, on);
-    window.addEventListener('storage', on);
-    return () => { window.removeEventListener(EVENT, on); window.removeEventListener('storage', on); };
-  }, []);
-  const change = useCallback((l: Lang) => { set(l); setLang(l); }, []);
+  const lang = useSyncExternalStore(subscribe, getLang, () => DEFAULT_LANG);
+  const change = useCallback((l: Lang) => setLang(l), []);
   return [lang, change];
 }
