@@ -173,8 +173,17 @@ do $$ begin if exists (select 1 from pg_roles where rolname = 'service_role') th
   execute 'grant execute on function public.apply_saas_payment(text, text, int) to service_role';
 end if; end $$;
 -- paid periods: the paid end stays in centre_subscriptions.paid_until (kept in step by 0035), so the
--- old rule sees the same paid date; the list itself is dropped.
+-- old rule sees the same paid date. The list, the stored quotes and each centre's plan state are
+-- kept for upgrading again: 0035 brings them back exactly, then books payments made while undone.
+drop table if exists public._saas_periods_0035, public._saas_payments_0035, public._subscriptions_0035;
+create table public._saas_periods_0035 as table public.saas_periods;
+create table public._saas_payments_0035 as select id, quote, confirmed_at from public.saas_payments;
+create table public._subscriptions_0035 as select centre_id, status, plan, period, paid_until from public.centre_subscriptions;
+alter table public._saas_periods_0035 enable row level security;
+alter table public._saas_payments_0035 enable row level security;
+alter table public._subscriptions_0035 enable row level security;
 drop function if exists public._end_notice(uuid);
+drop function if exists public._book_period(uuid, timestamptz);
 drop function if exists public._plan_quote(uuid, text, text, timestamptz, int);
 drop function if exists public._plan_now(uuid);
 drop function if exists public._plan_at(uuid, timestamptz);

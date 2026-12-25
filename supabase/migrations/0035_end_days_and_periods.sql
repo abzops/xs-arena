@@ -306,33 +306,18 @@ end $$;
 revoke all on function public.quote_saas_payment(uuid, text, text) from public, anon;
 grant execute on function public.quote_saas_payment(uuid, text, text) to authenticated;
 
--- Applying a payment (service role only). p_paid_at = Razorpay's payment time; a time we can't trust
--- (in the future, or before the link was made) falls back to now.
-drop function public.apply_saas_payment(text, text, int);
-create function public.apply_saas_payment(p_link_id text, p_payment_id text, p_amount_paise int, p_paid_at timestamptz default null)
+-- The paid period one payment buys, at the time it was paid, written into the list (one place for
+-- apply_saas_payment and for bringing payments back after an undo). Returns the quote used.
+create function public._book_period(p_payment uuid, p_at timestamptz)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare p saas_payments; s centre_subscriptions; q jsonb; v_at timestamptz; v_eff timestamptz; v_valid timestamptz;
-  v_id uuid; x saas_periods; v_out int; v_test boolean;
+declare p saas_payments; q jsonb; v_eff timestamptz; v_valid timestamptz; v_id uuid; x saas_periods; v_out int;
 begin
-  select * into p from saas_payments where link_id = p_link_id for update;
-  if not found then raise exception 'XS404: payment not found' using errcode = 'P0001'; end if;
-  if p.status = 'paid' then
-    return jsonb_build_object('applied', false, 'already', true, 'paid_until', p.period_end, 'centre_id', p.centre_id);
-  end if;
-  if p_amount_paise is distinct from p.amount_paise then
-    raise exception 'XS409: paid amount % does not match %', p_amount_paise, p.amount_paise using errcode = 'P0001';
-  end if;
-  select * into s from centre_subscriptions where centre_id = p.centre_id for update;
-  if coalesce(p.mode, 'test') <> 'live' and not coalesce(s.billing_test, false) then
-    raise exception 'XS403: a test-mode payment cannot be applied to this centre' using errcode = '42501';
-  end if;
-  v_at := case when p_paid_at is null or p_paid_at > now() + interval '5 minutes' or p_paid_at < p.created_at - interval '1 minute'
-               then now() else p_paid_at end;
+  select * into p from saas_payments where id = p_payment;
   -- The pay sheet's dates hold until quote.valid_until (end of the extra days, end of the trial, or
   -- midnight for a start "when you pay"). Razorpay keeps a link open at least 15 minutes, so a link
   -- made just before that time can be paid just after it: such a payment gets the dates shown.
   v_valid := (p.quote->>'valid_until')::timestamptz;
-  v_eff := case when v_valid is not null and p.created_at < v_valid and v_at >= v_valid then v_valid - interval '1 millisecond' else v_at end;
+  v_eff := case when v_valid is not null and p.created_at < v_valid and p_at >= v_valid then v_valid - interval '1 millisecond' else p_at end;
   q := _plan_quote(p.centre_id, p.plan, p.period, v_eff, p.amount_paise);
 
   insert into saas_periods(centre_id, payment_id, plan, period, months, starts_at, ends_at, list_paise, cash_paise, credit_in_paise, anchor_at, anchor_months)
@@ -348,6 +333,32 @@ begin
        where id = x.id;
     end loop;
   end if;
+  return q;
+end $$;
+revoke all on function public._book_period(uuid, timestamptz) from public, anon, authenticated;
+
+-- Applying a payment (service role only). p_paid_at = Razorpay's payment time; a time we can't trust
+-- (in the future, or before the link was made) falls back to now.
+drop function public.apply_saas_payment(text, text, int);
+create function public.apply_saas_payment(p_link_id text, p_payment_id text, p_amount_paise int, p_paid_at timestamptz default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare p saas_payments; s centre_subscriptions; q jsonb; v_at timestamptz; v_test boolean;
+begin
+  select * into p from saas_payments where link_id = p_link_id for update;
+  if not found then raise exception 'XS404: payment not found' using errcode = 'P0001'; end if;
+  if p.status = 'paid' then
+    return jsonb_build_object('applied', false, 'already', true, 'paid_until', p.period_end, 'centre_id', p.centre_id);
+  end if;
+  if p_amount_paise is distinct from p.amount_paise then
+    raise exception 'XS409: paid amount % does not match %', p_amount_paise, p.amount_paise using errcode = 'P0001';
+  end if;
+  select * into s from centre_subscriptions where centre_id = p.centre_id for update;
+  if coalesce(p.mode, 'test') <> 'live' and not coalesce(s.billing_test, false) then
+    raise exception 'XS403: a test-mode payment cannot be applied to this centre' using errcode = '42501';
+  end if;
+  v_at := case when p_paid_at is null or p_paid_at > now() + interval '5 minutes' or p_paid_at < p.created_at - interval '1 minute'
+               then now() else p_paid_at end;
+  q := _book_period(p.id, v_at);
 
   update centre_subscriptions
      set status = 'active', paid_until = _chain_end(p.centre_id), period = p.period,
@@ -438,3 +449,57 @@ revoke execute on function public._plan_now(uuid) from public, anon;
 revoke execute on function public._period_ahead(public.saas_periods, timestamptz) from public, anon;
 revoke execute on function public._period_value(public.saas_periods) from public, anon;
 revoke execute on function public._add_months_ist(timestamptz, int) from public, anon;
+revoke execute on function public._book_period(uuid, timestamptz) from public, anon, authenticated;
+
+-- ───────────────────────── after an undo: bring the paid time back ─────────────────────────
+-- The undo (rollback/0035…down.sql) keeps the list of paid periods, the stored quotes and each
+-- centre's plan state in backup tables; the 0033 undo keeps the payments as _saas_payments_0033 and
+-- 0033 brings them back. On a first upgrade none of these exist and nothing below happens.
+--   * Saved periods come back exactly: same plan, dates, credit and unused value.
+--   * A payment made while this was undone (paid under 0033's rule) has no saved period: it gets one
+--     now by the rule above, at its payment time, after the saved ones, so nothing is counted twice.
+do $$
+declare c uuid; p saas_payments; q jsonb; v_cov text;
+begin
+  if to_regclass('public._saas_payments_0035') is not null then
+    update saas_payments x set quote = b.quote, confirmed_at = b.confirmed_at from public._saas_payments_0035 b where b.id = x.id;
+    drop table public._saas_payments_0035;
+  end if;
+  if to_regclass('public._saas_periods_0035') is not null then
+    insert into saas_periods(id, centre_id, payment_id, plan, period, months, starts_at, ends_at, list_paise, cash_paise, credit_in_paise,
+                             credit_out_paise, anchor_at, anchor_months, status, closed_by, created_at)
+    select b.id, b.centre_id, b.payment_id, b.plan, b.period, b.months, b.starts_at, b.ends_at, b.list_paise, b.cash_paise, b.credit_in_paise,
+           b.credit_out_paise, b.anchor_at, b.anchor_months, b.status, b.closed_by, b.created_at
+      from public._saas_periods_0035 b
+     where b.payment_id is null or exists (select 1 from saas_payments x where x.id = b.payment_id and x.status = 'paid');
+    drop table public._saas_periods_0035;
+  end if;
+  for c in select distinct centre_id from saas_payments where status = 'paid' loop
+    -- the plan state as it was just before the undo, and the paid end from the saved periods only
+    if to_regclass('public._subscriptions_0035') is not null then
+      update centre_subscriptions s set status = b.status, plan = b.plan, period = b.period
+        from public._subscriptions_0035 b where b.centre_id = c and s.centre_id = c and exists (select 1 from saas_periods where centre_id = c);
+    end if;
+    update centre_subscriptions set paid_until = _chain_end(c),
+           status = case when _chain_end(c) is not null then 'active' when status = 'active' and paid_until is not null then 'trialing' else status end
+     where centre_id = c;
+    -- payments made while undone, in the order they were paid
+    for p in select * from saas_payments x where x.centre_id = c and x.status = 'paid'
+               and not exists (select 1 from saas_periods y where y.payment_id = x.id) order by x.paid_at, x.created_at loop
+      q := _book_period(p.id, coalesce(p.paid_at, p.created_at));
+      update saas_payments set period_start = (q->>'start')::timestamptz, period_end = (q->>'end')::timestamptz where id = p.id;
+      update centre_subscriptions set status = 'active', paid_until = _chain_end(c), period = p.period where centre_id = c;
+      insert into audit_logs(centre_id, actor_user_id, action, entity, entity_id, data)
+      values (c, null, 'billing.rebooked', 'saas_payment', p.id,
+              jsonb_build_object('why', 'paid while 0035 was undone', 'starts_at', q->>'start', 'ends_at', q->>'end', 'credit_paise', (q->>'credit')::int));
+    end loop;
+    -- the plan in force now: the paid period covering now, else the trial (Pro), else the last paid plan
+    select x.plan into v_cov from saas_periods x where x.centre_id = c and x.status = 'active' and x.starts_at <= now() and now() < x.ends_at
+     order by x.starts_at desc limit 1;
+    update centre_subscriptions s set plan = coalesce(v_cov, case when now() < s.trial_ends_at then 'pro' end,
+             (select x.plan from saas_periods x where x.centre_id = c and x.status = 'active' order by x.ends_at desc limit 1), s.plan),
+           updated_at = now()
+     where s.centre_id = c;
+  end loop;
+  if to_regclass('public._subscriptions_0035') is not null then drop table public._subscriptions_0035; end if;
+end $$;

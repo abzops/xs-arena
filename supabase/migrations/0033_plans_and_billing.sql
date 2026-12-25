@@ -219,6 +219,19 @@ create table if not exists public.saas_payments (
   period_end   timestamptz
 );
 create index if not exists saas_payments_centre_idx on public.saas_payments (centre_id, created_at desc);
+-- Upgrading again after an undo: the undo kept the payments as _saas_payments_0033; bring them back
+-- (same ids, so 0035 finds their paid periods). Not there on a first upgrade.
+do $$ begin
+  if to_regclass('public._saas_payments_0033') is not null then
+    insert into public.saas_payments(id, centre_id, plan, period, months, amount_paise, status, mode, link_id, link_url, payment_id,
+                                     created_by, created_at, paid_at, period_start, period_end)
+    select id, centre_id, plan, period, months, amount_paise, status, mode, link_id, link_url, payment_id,
+           created_by, created_at, paid_at, period_start, period_end
+      from public._saas_payments_0033
+    on conflict (id) do nothing;
+    drop table public._saas_payments_0033;
+  end if;
+end $$;
 alter table public.saas_payments enable row level security;
 create policy saas_payments_read on public.saas_payments for select to authenticated
   using (exists (select 1 from centre_staff s where s.centre_id = saas_payments.centre_id and s.user_id = auth.uid() and s.status = 'active' and s.role = 'owner'));

@@ -42,7 +42,10 @@ insert into seed values
   ('xs-arena-demo',       'trialing', '-20 days',  9, 1),
   ('galaxy-gaming-arena', 'trialing', '-15 days',  4, 0),
   ('setup-test-1',        'trialing', '-25 days',  1, 0),
-  ('new-today',           'trialing', '14 days',   0, 0);
+  ('new-today',           'trialing', '14 days',   0, 0),
+  ('paid-yearly',         'trialing', '-10 days',  3, 1),
+  ('paid-upgrade',        'trialing', '-10 days',  2, 0),
+  ('paid-early',          'trialing', '-10 days',  1, 0);
 do $$
 declare r record; u uuid; c uuid; a uuid; f uuid; i int;
 begin
@@ -79,7 +82,10 @@ begin
              from centres c join centre_subscriptions s on s.centre_id = c.id where c.status = 'active' loop
     if not subscription_ok((select id from centres where slug = r.slug)) then raise exception 'UPGRADE: % is view-only after the upgrade', r.slug; end if;
     if not has_feature((select id from centres where slug = r.slug), 'floor') then raise exception 'UPGRADE: % lost the floor', r.slug; end if;
-    if _plan_now((select id from centres where slug = r.slug)) <> 'pro' then raise exception 'UPGRADE: % is not on Pro (its trial plan)', r.slug; end if;
+    if _plan_now((select id from centres where slug = r.slug)) <> 'pro' and not exists (select 1 from saas_periods x join centres y on y.id = x.centre_id
+         where y.slug = r.slug and x.status = 'active' and x.starts_at <= now() and now() < x.ends_at) then
+      raise exception 'UPGRADE: % is not on Pro (its trial plan)', r.slug;
+    end if;
     n := n + 1;
   end loop;
   if (select count(*) from resources x join centres c on c.id = x.centre_id where c.slug = 'real-big' and x.status = 'active') <> 14 then
@@ -111,19 +117,71 @@ echo "upgraded: 0033 → 0034 → 0035"
 check_after_upgrade first
 FIRST=$(snapshot)
 
-# a payment after the upgrade (real-small pays Starter early), then undo everything
+# payments after the upgrade: real-small and paid-early pay Starter early, paid-yearly pays Growth
+# yearly (₹19,990, QA's case), paid-upgrade pays Starter, then upgrades to Growth (credit, closed period)
 q <<'SQL'
-do $$
-declare c uuid := (select id from centres where slug = 'real-small'); o uuid := (select user_id from centre_staff where centre_id = c and role = 'owner'); q jsonb;
+create or replace function public._test_pay(p_slug text, p_plan text, p_period text, p_link text) returns jsonb language plpgsql as $f$
+declare c uuid := (select id from centres where slug = p_slug); o uuid := (select user_id from centre_staff where centre_id = c and role = 'owner'); q jsonb;
 begin
   perform set_config('request.jwt.claim.sub', o::text, false);
-  q := quote_saas_payment(c, 'starter', 'month');
+  q := quote_saas_payment(c, p_plan, p_period);
   perform set_config('request.jwt.claim.sub', '', false);
   insert into saas_payments(centre_id, plan, period, months, amount_paise, mode, link_id, created_by, quote)
-  values (c, 'starter', 'month', 1, (q->>'cash')::int, 'live', 'pl_upgrade_1', o, q);
-  perform apply_saas_payment('pl_upgrade_1', 'pay_upgrade_1', (q->>'cash')::int);
+  values (c, p_plan, p_period, (q->>'months')::int, (q->>'cash')::int, 'live', p_link, o, q);
+  return apply_saas_payment(p_link, 'pay_' || p_link, (q->>'cash')::int);
+end $f$;
+do $$ begin
+  perform public._test_pay('real-small', 'starter', 'month', 'pl_upgrade_1');
+  perform public._test_pay('paid-early', 'starter', 'month', 'pl_early_1');
+  perform public._test_pay('paid-yearly', 'growth', 'year', 'pl_yearly_1');
+  perform public._test_pay('paid-upgrade', 'starter', 'month', 'pl_up_1');
+  perform public._test_pay('paid-upgrade', 'growth', 'month', 'pl_up_2');
 end $$;
 SQL
+# Everything about money: payments, every period (closed ones too, with credit in and out), and each
+# centre's plan state and access. After an undo and an upgrade again this must be the same.
+money() {
+  q -At <<'SQL'
+select coalesce(string_agg(x, E'\n' order by x), '') from (
+  select format('pay %s|%s|%s|%s|%s|%s|%s|%s', p.link_id, p.status, p.plan, p.period, p.amount_paise, p.paid_at, p.period_start, p.period_end) x
+    from saas_payments p
+  union all
+  select format('period %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s', p.link_id, x.plan, x.period, x.starts_at, x.ends_at, x.list_paise, x.cash_paise,
+                x.credit_in_paise, x.credit_out_paise, x.status, (select y.link_id from saas_periods z join saas_payments y on y.id = z.payment_id where z.id = x.closed_by),
+                _period_ahead(x, timestamptz '2027-01-15 12:00+05:30'))
+    from saas_periods x join saas_payments p on p.id = x.payment_id
+  union all
+  select format('centre %s|%s|%s|%s|%s|%s|%s|%s', c.slug, s.status, s.plan, s.period, s.paid_until, _plan_now(c.id), _access_end(c.id), subscription_ok(c.id))
+    from centres c join centre_subscriptions s on s.centre_id = c.id where exists (select 1 from saas_payments p where p.centre_id = c.id)) t;
+SQL
+}
+# the rules that always hold (credit in = credit out, cash in periods = money paid, no overlap)
+rules() {
+  q -v label="$1" <<'SQL'
+do $$
+declare c uuid; prev saas_periods; x saas_periods;
+begin
+  for c in select distinct centre_id from saas_payments loop
+    if (select coalesce(sum(credit_in_paise), 0) from saas_periods where centre_id = c) <> (select coalesce(sum(credit_out_paise), 0) from saas_periods where centre_id = c) then
+      raise exception 'RULES: credit in <> out for %', c; end if;
+    if (select coalesce(sum(cash_paise), 0) from saas_periods where centre_id = c) <> (select coalesce(sum(amount_paise), 0) from saas_payments where centre_id = c and status = 'paid') then
+      raise exception 'RULES: money counted twice or lost for %', c; end if;
+    if exists (select 1 from saas_payments p where p.centre_id = c and p.status = 'paid' and (select count(*) from saas_periods y where y.payment_id = p.id) <> 1) then
+      raise exception 'RULES: a payment without exactly one period for %', c; end if;
+    prev := null;
+    for x in select * from saas_periods where centre_id = c and status = 'active' order by starts_at loop
+      if prev.id is not null and x.starts_at < prev.ends_at then raise exception 'RULES: periods overlap for %', c; end if;
+      prev := x;
+    end loop;
+  end loop;
+end $$;
+SQL
+}
+rules "after the payments"
+MONEY1=$(money)
+[ "$(echo "$MONEY1" | grep -c '^period')" = 5 ] || { echo "expected 5 periods"; echo "$MONEY1"; exit 1; }
+echo "$MONEY1" | grep -q '^period pl_up_1|starter|month|.*|closed|pl_up_2|' || { echo "the upgrade did not close Starter"; echo "$MONEY1"; exit 1; }
+
 PAID=$(q -At -c "select date_trunc('second', paid_until) from centre_subscriptions s join centres c on c.id = s.centre_id where c.slug = 'real-small'")
 
 q -f supabase/rollback/0035_end_days_and_periods.down.sql
@@ -146,14 +204,49 @@ end $$;
 SQL
 echo "undo 0035 → 0034 → 0033: today's app and data are back (money records kept as _saas_payments_0033)"
 
-# upgrade again: the same result as the first time
-q -c "drop table public._saas_payments_0033"
+# upgrade again: the same result as the first time, and every payment and paid period comes back
+# (QA b2aa2a7 fault 2: the kept payments are no longer thrown away)
 for m in $NEW; do q -f "supabase/migrations/$m.sql"; done
 check_after_upgrade again
 SECOND=$(snapshot)
 if [ "$FIRST" != "$SECOND" ]; then
-  # the one expected difference: real-small paid in between (its trial date is the same, plan may differ)
-  diff <(echo "$FIRST" | grep -v '^real-small') <(echo "$SECOND" | grep -v '^real-small') || { echo "UPGRADE AGAIN differs"; exit 1; }
+  # the expected difference: the centres that paid (their trial date is the same, the plan state follows the payments)
+  diff <(echo "$FIRST" | grep -v -E '^(real-small|paid-)') <(echo "$SECOND" | grep -v -E '^(real-small|paid-)') || { echo "UPGRADE AGAIN differs"; exit 1; }
 fi
-echo "upgrade again: same result"
+MONEY2=$(money)
+diff <(echo "$MONEY1") <(echo "$MONEY2") || { echo "UPGRADE AGAIN: payments or paid periods differ"; exit 1; }
+rules "upgrade again"
+q -At -c "select count(*) from pg_tables where tablename in ('_saas_payments_0033','_saas_periods_0035','_saas_payments_0035','_subscriptions_0035')" | grep -qx 0 \
+  || { echo "kept tables left behind"; exit 1; }
+echo "upgrade again: same result; all 5 payments and 5 paid periods back (plan, dates, credit, unused value)"
+
+# a payment made while 0035 is undone (0033's rule), then 0035 again: the saved periods come back
+# exactly and the new payment gets one period by the new rule, counted once
+q -f supabase/rollback/0035_end_days_and_periods.down.sql
+q <<'SQL'
+do $$
+declare c uuid := (select id from centres where slug = 'paid-yearly'); o uuid := (select user_id from centre_staff where centre_id = c and role = 'owner');
+begin
+  insert into saas_payments(centre_id, plan, period, months, amount_paise, mode, link_id, created_by)
+  values (c, 'growth', 'month', 1, 199900, 'live', 'pl_while_undone', o);
+  perform apply_saas_payment('pl_while_undone', 'pay_while_undone', 199900);
+end $$;
+SQL
+q -f supabase/migrations/0035_end_days_and_periods.sql
+rules "paid while undone"
+MONEY3=$(money)
+diff <(echo "$MONEY1" | grep '^period') <(echo "$MONEY3" | grep '^period' | grep -v '^period pl_while_undone') \
+  || { echo "PAID WHILE UNDONE: the saved periods changed"; exit 1; }
+YEND=$(echo "$MONEY1" | grep '^period pl_yearly_1' | cut -d'|' -f5)
+echo "$MONEY3" | grep -q "^period pl_while_undone|growth|month|$YEND|" || { echo "PAID WHILE UNDONE: not added after the yearly period"; echo "$MONEY3" | grep -E 'pl_yearly_1|pl_while_undone'; exit 1; }
+echo "$MONEY3" | grep -q "^pay pl_while_undone|paid|growth|month|199900|.*|$YEND|" || { echo "PAID WHILE UNDONE: payment dates not updated"; exit 1; }
+# and once more through a full undo and upgrade: still the same
+MONEY3=$(money)
+q -f supabase/rollback/0035_end_days_and_periods.down.sql
+q -f supabase/rollback/0034_billing_rollout.down.sql
+q -f supabase/rollback/0033_plans_and_billing.down.sql
+for m in $NEW; do q -f "supabase/migrations/$m.sql"; done
+rules "second undo and upgrade"
+diff <(echo "$MONEY3") <(money) || { echo "SECOND UNDO AND UPGRADE: payments or paid periods differ"; exit 1; }
+echo "paid while undone: added once after the saved periods, which came back unchanged (twice)"
 echo "UPGRADE TEST PASSED"
