@@ -28,7 +28,7 @@ vi.mock('../../components/ui', async (orig) => ({ ...(await orig<typeof import('
 const { EasyStop } = await import('./EasyStop');
 const { EasyStart } = await import('./EasyStart');
 const { EasyFree } = await import('./EasyFree');
-const { useLang } = await import('../../lib/view');
+const { useLang } = await import('../../lib/lang');   // the app's one language (step 4)
 
 const rc = { id: 'rc', activity_id: 'a1', version: 1, billing_mode: 'per_minute', price_paise: 15000, block_minutes: 60, slot_minutes: 15, min_minutes: 30,
   grace_minutes: 0, overtime_price_paise: null, per_player: false, included_players: 1, extra_player_paise: 0, time_rules: [], addons: [], active: true } satisfies RateCard;
