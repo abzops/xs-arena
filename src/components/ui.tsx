@@ -11,38 +11,47 @@ import { project, rubberband, Spring, SPRING, VelocityTracker } from '../lib/spr
    pulled up, and on release hands the finger's velocity to the spring,
    projecting the flick to decide between settling and dismissing.
    Wider screens and reduced motion: a centred dialog with a short fade. */
-/** One shared history entry while any sheet is open, so the phone Back gesture closes the top sheet.
- *  Swapping one sheet for another (table → bill) keeps the entry; it is removed only after the last sheet closes. */
+/** One extra history entry while any sheet is open, so the phone Back gesture closes the top sheet.
+ *
+ *  When a sheet is closed from the app the entry stays as a spare. The app never goes back by itself at that
+ *  moment: the browser answers a Back a little later, and by then it could undo a page change made meanwhile.
+ *  - the next sheet uses the spare
+ *  - the next page takes its place
+ *  - the user's own Back passes over it */
 const sheetHistory = (() => {
+  type State = { xsSheet?: boolean; idx?: number } | null;
   const stack: (() => void)[] = [];
-  let pushed = false;
-  let pending: number | undefined;
-  const mark = () => { try { window.history.pushState({ ...(window.history.state ?? {}), xsSheet: true }, ''); pushed = true; } catch { /* ignore */ } };
-  const marked = () => !!(window.history.state as { xsSheet?: boolean } | null)?.xsSheet;
+  const state = () => window.history.state as State;
+  const marked = () => !!state()?.xsSheet;
+  let here = false;                 // the current entry is ours
+  let under: number | undefined;    // the router's number for the page below it
+  let push: History['pushState'] = () => {};
+  const mark = () => { try { push({ ...(state() ?? {}), xsSheet: true }, ''); here = true; under = state()?.idx; } catch { /* ignore */ } };
   if (typeof window !== 'undefined') {
-    window.addEventListener('popstate', () => {
-      if (!pushed || marked()) return;
-      pushed = false;
+    const h = window.history;
+    push = h.pushState.bind(h);
+    const replace = h.replaceState.bind(h);
+    here = marked(); under = state()?.idx;   // back on a page that was left with a spare
+    h.pushState = (data, title, url) => { if (marked()) { here = false; replace(data, title, url); } else push(data, title, url); };
+    h.replaceState = (data, title, url) => replace(marked() && data ? { ...data, xsSheet: true } : data, title, url);
+    // Registered before the router listens.
+    window.addEventListener('popstate', (e) => {
+      if (marked()) { here = true; under = state()?.idx; return; }
+      if (!here) return;
+      here = false;
       const top = stack[stack.length - 1];
       if (stack.length > 1) mark();       // more sheets below: keep Back working for them
-      top?.();
+      if (top) top();
+      else if (typeof under === 'number' && state()?.idx === under) { e.stopImmediatePropagation(); h.back(); } // the user's Back only left the spare: finish it
     });
   }
   return {
     open(close: () => void) {
       stack.push(close);
-      if (pending) { clearTimeout(pending); pending = undefined; }
-      if (!pushed) mark();
+      if (!here) mark();
       return () => {
         const i = stack.lastIndexOf(close);
         if (i >= 0) stack.splice(i, 1);
-        if (stack.length || !pushed) return;
-        pending = window.setTimeout(() => {
-          pending = undefined;
-          if (stack.length || !pushed) return;
-          pushed = false;
-          if (marked()) window.history.back();   // closed from the app: drop our entry (unless the page moved on)
-        }, 80);
       };
     },
   };

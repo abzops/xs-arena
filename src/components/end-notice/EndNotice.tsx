@@ -40,9 +40,6 @@ function busy(): boolean {
   if (document.querySelector('.overlay, [role="dialog"]:not(.end-dialog), [role="alertdialog"]:not(.end-dialog)')) return true;
   const a = document.activeElement;
   if (a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement || a instanceof HTMLSelectElement) return true;
-  // A sheet that just closed still has its history entry for a moment; wait until it is gone,
-  // or its clean-up "Back" would close this popup.
-  if ((window.history.state as { xsSheet?: boolean } | null)?.xsSheet) return true;
   const t = lastTyped?.deref();
   return !!(t && t.isConnected && (t as HTMLInputElement).value);
 }
