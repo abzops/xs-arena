@@ -216,15 +216,17 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
   .sidebar .rail-mark { display: none; }
   .sidebar .logo.full { display: block; width: 148px; height: auto; margin: 0 10px 22px; }
   .sidebar .gym-block { display: grid; gap: 1px; margin: 0 4px 18px; padding: 12px; border-radius: var(--r); background: var(--nav-hover); }
-  .sidebar .gym-block strong { font-size: var(--t-sm); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sidebar .gym-block strong { font-size: var(--t-sm); line-height: 1.3; overflow-wrap: anywhere; }
   .sidebar .gym-block span { font-size: var(--t-xs); color: var(--nav-muted); }
   .sidebar .nav-label { display: inline; }
-  .sidebar .signout .nav-label { display: flex; flex: 1; align-items: center; text-align: left; }  /* a long label that wraps (large text) lines up left like the others */
+  .sidebar .signout .nav-label { display: flex; flex: 1; flex-wrap: wrap; min-width: 0; align-items: center; text-align: left; }  /* a long label that wraps (large text) lines up left like the others */
   .sidebar a, .sidebar .signout {
     display: flex; align-items: center; justify-content: flex-start; gap: 12px;
     width: auto; height: auto; min-height: 42px; padding: 8px 12px; line-height: 1.5;  /* grows if a label wraps (large text); Malayalam needs 1.5 or the lines touch (QA b2aa2a7 fault 7) */
     border-radius: var(--r); font-weight: 500;
   }
+  .sidebar a, .sidebar .signout { padding-right: 2px; }  /* room for the longest Malayalam word in 150% text (QA f362731) */
+  .sidebar .nav-value { margin-right: 10px; }
   .sidebar a.active { font-weight: 600; }
   .main { padding: 32px 36px 56px; }
 }
@@ -265,6 +267,9 @@ html[data-vt="tab"]::view-transition-new(page) { animation: vt-settle 110ms ease
 }
 @keyframes vt-side-in { from { opacity: 0; transform: translateX(28px); } }
 @keyframes vt-side-back { from { opacity: 0; transform: translateX(-28px); } }
+
+/* An icon keeps its size when the words next to it need the room (QA f362731). */
+.lucide { flex-shrink: 0; }
 
 /* ---------- Controls ---------- */
 .btn {

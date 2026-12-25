@@ -109,7 +109,7 @@ async function shot(name, size, large, view, go) {
   const phone = size[0] < 720;
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, isMobile: phone, hasTouch: phone, deviceScaleFactor: 1 });
   await mockApi(ctx, { lang, view });
-  if (large) await ctx.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '130%'; }));
+  if (large) await ctx.addInitScript((size) => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = size; }), process.env.XS_LARGE || '130%');
   const page = await ctx.newPage();
   page.setDefaultTimeout(12000);
   const errors = [];

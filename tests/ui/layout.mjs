@@ -1,6 +1,6 @@
 // One check per layout fault QA found in b2aa2a7 (claude/qa-release-test-plan.md, "Arena release
 // b2aa2a7"), on made-up data (tests/ui/mock.mjs) with Malayalam in Noto Sans Malayalam like a phone.
-// Large text = root text 130%. Each check failed on b2aa2a7.
+// Large text = root text 130%. Each check failed on b2aa2a7; the "f362731" ones are QA's next round.
 // Usage: XS_CHROME=… node tests/ui/layout.mjs <playwright> [base url, default http://localhost:4173/]
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -10,6 +10,7 @@ const [pw = 'playwright', base = 'http://localhost:4173/'] = process.argv.slice(
 const { chromium } = createRequire(import.meta.url)(pw);
 const browser = await chromium.launch({ executablePath: process.env.XS_CHROME });
 const s = `${base}s/${centre.slug}`;
+const LARGE = process.env.XS_LARGE || '130%'; // QA measures large text at 150% too: run with both
 let failed = 0;
 const check = async (name, fn) => { try { await fn(); console.log('ok   ', name); } catch (e) { failed++; console.log('FAIL ', name, '—', e.message.split('\n')[0].slice(0, 300), e.actual ? JSON.stringify(e.actual).slice(0, 300) : ''); } };
 
@@ -17,7 +18,7 @@ async function open(path, { w, h, lang = 'en', view = 'full', large = false }) {
   const phone = w < 720;
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: phone, hasTouch: phone });
   await mockApi(ctx, { lang, view });
-  if (large) await ctx.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '130%'; }));
+  if (large) await ctx.addInitScript((size) => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = size; }), LARGE);
   const page = await ctx.newPage();
   await page.goto(`${s}/${path}`);
   await page.locator('main h1, main h2, main button').first().waitFor({ timeout: 15000 });
@@ -163,6 +164,65 @@ try {
     assert.deepEqual(await brokenWords(page, '.bkc-name b'), []);
     await ctx.close();
   });
+  // ---- QA f362731 ----
+  for (const lang of ['en', 'ml']) for (const [w, h] of [[360, 740], [820, 1180], [1366, 800]]) for (const yearly of [false, true]) {
+    await check(`Plan page and pay sheet, ${w}, ${lang}, ${yearly ? 'yearly' : 'monthly'}, large text: page not too wide, words stay in cards and buttons`, async () => {
+      const { ctx, page } = await open('plan', { w, h, lang, large: true });
+      if (yearly) await page.locator('.plan-head .segmented button').nth(1).click();
+      await page.waitForTimeout(300);
+      assert.ok((await tooWide(page)) <= 0, `page ${await tooWide(page)} px too wide`);
+      assert.deepEqual(await outside(page, '.plan-tier, .plan-tier .btn'), []);
+      await page.locator('.plan-tier.growth .btn').click();
+      await page.locator('[data-testid=pay-go]').waitFor();
+      assert.deepEqual(await outside(page, '[data-testid=pay-go], .pay-dates > div'), []);
+      await ctx.close();
+    });
+  }
+  await check('Side menu, laptop, large text: the centre name is shown in full', async () => {
+    const { ctx, page } = await open('', { w: 1366, h: 800, large: true });
+    assert.ok(await page.locator('.sidebar .gym-block strong').evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && getComputedStyle(el).textOverflow !== 'ellipsis'));
+    await ctx.close();
+  });
+  for (const lang of ['en', 'ml']) for (const theme of ['light', 'dark']) for (const size of ['130%', '150%']) {
+    await check(`f362731-2. Side menu, laptop, Easy view, ${lang}, ${theme}, text ${size}: every icon whole, no words past the edge`, async () => {
+      const { ctx, page } = await open('', { w: 1366, h: 800, lang, view: 'easy', large: true });
+      await page.evaluate((size) => { document.documentElement.style.fontSize = size; }, size);
+      for (let i = 0; i < 3 && !(await page.locator('.sidebar button .nav-value').textContent()).toLowerCase().includes(theme); i++) await page.locator('.sidebar button:has(.nav-value)').click();
+      await page.waitForTimeout(200);
+      const bad = await page.evaluate(() => [...document.querySelectorAll('.sidebar a svg, .sidebar button svg')].filter((el) => el.getBoundingClientRect().width < Number(el.getAttribute('width')) - 0.5).map((el) => `${el.parentElement.textContent}: ${el.getBoundingClientRect().width.toFixed(1)} px`));
+      assert.deepEqual(bad, []);
+      assert.deepEqual(await outside(page, '.sidebar a, .sidebar button'), []);
+      await ctx.close();
+    });
+  }
+  for (const [w, h] of [[360, 740], [1366, 800]]) for (const lang of ['en', 'ml']) {
+    await check(`f362731-1. What is free (Easy), ${w}, ${lang}, normal text: "Championship" is not broken`, async () => {
+      const { ctx, page } = await open('easy/free', { w, h, lang, view: 'easy' });
+      await page.locator('.ez-free-cell b', { hasText: 'Championship' }).first().waitFor();
+      assert.deepEqual(await brokenWords(page, '.ez-free-cell b'), []);
+      assert.deepEqual(await outside(page, '.ez-free-cell'), []);
+      await ctx.close();
+    });
+  }
+  for (const [path, view, w, h] of [['', 'easy', 1366, 800], ['', 'full', 1366, 800], ['easy/stop', 'easy', 360, 740], ['plan', 'full', 360, 740], ['plan', 'full', 1366, 800], ['', 'easy', 360, 740]])
+    for (const lang of ['en', 'ml']) for (const large of [false, true]) {
+      await check(`f362731-2. Icons keep their size, ${path || 'home'}, ${view}, ${w}, ${lang}, ${large ? 'large' : 'normal'} text`, async () => {
+        const { ctx, page } = await open(path, { w, h, lang, view, large });
+        const small = await page.evaluate(() => [...document.querySelectorAll('svg.lucide')].filter((el) => el.getClientRects().length)
+          .map((el) => ({ el, want: Number(el.getAttribute('width')), got: el.getBoundingClientRect().width })).filter((x) => x.want && x.got < x.want - 1)
+          .map((x) => `${x.el.getAttribute('class')} in "${x.el.parentElement.textContent.trim().slice(0, 25)}": ${Math.round(x.got)} of ${x.want} px`));
+        assert.deepEqual(small, []);
+        assert.ok((await tooWide(page)) <= 0, `page ${await tooWide(page)} px too wide`);
+        if (path === 'easy/stop') {
+          const tight = await page.locator('.ez-go').evaluateAll((els) => els.map((el) => {
+            const b = el.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(el);
+            const q = [...rg.getClientRects()].filter((r) => r.width > 1); return Math.min(Math.min(...q.map((r) => r.top)) - b.top, b.bottom - Math.max(...q.map((r) => r.bottom))); }).filter((room) => room < 8));
+          assert.ok(await page.locator('.ez-go').count() > 0, 'no stop button on the page');
+          assert.deepEqual(tight, [], 'words touch the top or bottom edge of the button');
+        }
+        await ctx.close();
+      });
+    }
 } finally { await browser.close(); }
 console.log(failed ? `${failed} FAILED` : 'ALL LAYOUT CHECKS OK');
 process.exit(failed ? 1 : 0);

@@ -8,7 +8,7 @@
 .ez-free-head .ez-ok, .ez-free-head .muted { margin-left: auto; font-size: 0.95rem; }
 /* two across on a phone; with large text (8rem grows with it) one across, so long names fit (QA b2aa2a7 fault 4) */
 .ez-free-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(150px, 8rem)), 1fr)); gap: 10px; }
-.ez-free-cell { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; min-height: 72px; align-content: center; padding: 12px 14px; border-radius: var(--r-lg); border: 2px solid transparent; text-decoration: none; color: var(--ink); }
+.ez-free-cell { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; min-height: 72px; align-content: center; padding: 12px 10px; border-radius: var(--r-lg); border: 2px solid transparent; text-decoration: none; color: var(--ink); }
 .ez-free-cell small { font-size: 0.86rem; }
 .ez-free-cell.free { background: var(--ok-bg); border-color: var(--ok-vivid); }
 .ez-free-cell.free small { color: var(--ok); font-weight: 600; }
@@ -17,7 +17,7 @@
 .ez-free-cell.free:active { transform: scale(0.985); }
 /* Long button labels ("Stop Pool 1 and make the bill") wrap instead of pushing the card off a small phone. */
 .ez-appt { min-width: 0; }
-.ez-appt .ez-go { white-space: normal; text-align: center; line-height: 1.25; }
+.ez-appt .ez-go { white-space: normal; text-align: center; line-height: 1.25; padding-block: 12px; }
 /* Ask once before stopping a game (it can't be undone). */
 .ez-confirm { display: grid; gap: 10px; padding-top: 4px; }
 .ez-confirm > b { font-size: 1.25rem; }
