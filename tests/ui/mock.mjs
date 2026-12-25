@@ -80,6 +80,8 @@ export function body(url, method = 'GET', post = null) {
   const p = u.pathname;
   if (p.startsWith('/auth/v1/user')) return session.user;
   if (p.startsWith('/auth/v1/')) return {};
+  // the arena-billing function: a test sets state.billing to answer it (see tests/ui/payment.mjs)
+  if (p === '/functions/v1/arena-billing' && state.billing) return state.billing(JSON.parse(post || '{}'));
   if (p.startsWith('/functions/v1/')) return { error: 'not in this test' };
   const rpc = p.split('/rpc/')[1];
   if (rpc === 'centre_context') return { centre, me, subscription: state.subscription, plan: state.subscription.plan, permissions: PERMS,
@@ -107,7 +109,7 @@ export function body(url, method = 'GET', post = null) {
   const table = p.split('/rest/v1/')[1];
   if (table === 'plans') return plans;
   if (table === 'plan_features') return planFeatures;
-  if (table === 'saas_payments') return [];
+  if (table === 'saas_payments') return u.searchParams.get('status') === 'eq.created' && state.unfinished ? state.unfinished(u) : [];
   if (table === 'expenses') return expenses;
   if (table === 'recurring_expenses') return [];
   if (table === 'bills') return bills;
@@ -135,6 +137,7 @@ export async function mockApi(ctx, { lang = 'en', view = 'full' } = {}) {
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
     if (req.url().includes('/realtime/')) return route.abort();
     let data = body(req.url(), req.method(), req.postData());
+    if (data && data.__status) return route.fulfill({ status: data.__status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ error: data.error ?? 'down' }) });
     if ((req.headers()['accept'] ?? '').includes('vnd.pgrst.object') && Array.isArray(data)) data = data[0] ?? null;
     route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(data) });
   });

@@ -4,7 +4,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Minus, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useLinkValues } from '../../lib/linkOnce';
+import { useSearchParams } from 'react-router';
 import { useCentre } from '../../app/centre';
 import { Loading, Notice, Segmented, Sheet, useToast } from '../../components/ui';
 import { checkPayment, startPayment, type Period } from '../../lib/billingApi';
@@ -22,6 +22,7 @@ type Feature = { plan: PlanCode; feature: string; limit_value: number | null };
 type Payment = { id: string; plan: PlanCode; period: Period; amount_paise: number; status: string; paid_at: string | null; period_end: string | null; created_at: string };
 
 const rupees = (paise: number) => formatINR(paise);
+const RAZORPAY_FIELDS = ['razorpay_payment_id', 'razorpay_payment_link_id', 'razorpay_payment_link_reference_id', 'razorpay_payment_link_status', 'razorpay_signature'];
 // Every word on this page and the pay sheet follows the app's one language (xs-standard 3b).
 const ML_MONTHS = ['ജനുവരി', 'ഫെബ്രുവരി', 'മാർച്ച്', 'ഏപ്രിൽ', 'മേയ്', 'ജൂൺ', 'ജൂലൈ', 'ഓഗസ്റ്റ്', 'സെപ്റ്റംബർ', 'ഒക്ടോബർ', 'നവംബർ', 'ഡിസംബർ'];
 const istParts = (iso: string) => Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'numeric', year: 'numeric' })
@@ -85,37 +86,68 @@ export function PlanPage() {
     },
   });
 
-  // Back from Razorpay: ?billing=<payment id> (and Razorpay's own fields). Used once: they leave the
-  // address before the check starts, so Back or a reload never runs it again.
-  const [checkId, setCheckId] = useState<string | null>(null);
-  useLinkValues(['billing', 'razorpay_payment_id', 'razorpay_payment_link_id', 'razorpay_payment_link_reference_id',
-    'razorpay_payment_link_status', 'razorpay_signature'], (v) => { if (v.billing) setCheckId(v.billing); });
+  // Back from Razorpay: ?billing=<payment id>. Razorpay's own fields leave the address at once, but
+  // ?billing= stays until the answer is final (paid, expired or cancelled): the webhook is not set up
+  // yet, so a reload, a closed phone or a UPI payment confirmed later must still be checked again.
+  // When final it leaves with replace, so the "payment received" message shows once only.
+  const [params, setParams] = useSearchParams();
+  const checkId = params.get('billing');
+  useEffect(() => {
+    if (!RAZORPAY_FIELDS.some((k) => params.has(k))) return;
+    setParams((p) => { for (const k of RAZORPAY_FIELDS) p.delete(k); return p; }, { replace: true });
+  }, [params, setParams]);
+  const paidNow = async (paidUntil?: string) => {
+    await qc.invalidateQueries({ queryKey: ['centre'] });
+    await qc.invalidateQueries({ queryKey: ['saas-payments', centre.id] });
+    toast(t(`Payment received. Thank you!${paidUntil ? ` Your plan runs until ${dateText(paidUntil)}.` : ''}`,
+      `പണം കിട്ടി. നന്ദി!${paidUntil ? ` ${dateText(paidUntil)} വരെ പ്ലാൻ ഉണ്ട്.` : ''}`));
+  };
   useEffect(() => {
     if (!checkId) return;
     let live = true;
+    const done = () => setParams((p) => { p.delete('billing'); return p; }, { replace: true });
     setChecking(true);
     (async () => {
       for (let i = 0; i < 6 && live; i++) {
         try {
           const r = await checkPayment(centre.id, checkId);
-          if (r.status === 'paid') {
-            await qc.invalidateQueries({ queryKey: ['centre'] });
-            await qc.invalidateQueries({ queryKey: ['saas-payments', centre.id] });
-            toast(t(`Payment received. Thank you!${r.paid_until ? ` Your plan runs until ${dateText(r.paid_until)}.` : ''}`,
-              `പണം കിട്ടി. നന്ദി!${r.paid_until ? ` ${dateText(r.paid_until)} വരെ പ്ലാൻ ഉണ്ട്.` : ''}`));
-            break;
-          }
-          if (r.status === 'expired' || r.status === 'cancelled') { setErr(t('That payment was not completed. You can try again.', 'ആ പേയ്മെന്റ് പൂർത്തിയായില്ല. വീണ്ടും ശ്രമിക്കാം.')); break; }
-        } catch (e) { setErr(errorMessage(e)); break; }
+          if (!live) return;
+          if (r.status === 'paid') { done(); await paidNow(r.paid_until); break; }
+          if (r.status === 'expired' || r.status === 'cancelled') { done(); setErr(t('That payment was not completed. You can try again.', 'ആ പേയ്മെന്റ് പൂർത്തിയായില്ല. വീണ്ടും ശ്രമിക്കാം.')); break; }
+        } catch (e) { if (live) setErr(errorMessage(e)); break; }
+        // not final yet: ?billing= stays, so opening or reloading the page asks Razorpay again
         if (i === 5) setErr(t('We have not received the payment yet. If money left your account, it will show here within a few minutes — or write to support@xelorsoft.com.',
           'പണം ഇതുവരെ കിട്ടിയിട്ടില്ല. അക്കൗണ്ടിൽ നിന്ന് പണം പോയിട്ടുണ്ടെങ്കിൽ കുറച്ചു മിനിറ്റിനുള്ളിൽ ഇവിടെ കാണാം — അല്ലെങ്കിൽ support@xelorsoft.com-ൽ എഴുതൂ.'));
-        await new Promise((r) => setTimeout(r, 2500));
+        else await new Promise((r) => setTimeout(r, 2500));
       }
       if (live) setChecking(false);
     })();
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkId]);
+
+  // Opening the Plan page: quietly ask again about unfinished payments with a link from the last
+  // 14 days (newest 3), through the same check. No message if Razorpay doesn't answer.
+  useEffect(() => {
+    if (!owner) return;
+    let live = true;
+    (async () => {
+      const since = new Date(Date.now() - 14 * 864e5).toISOString();
+      const { data, error } = await supabase.from('saas_payments').select('id').eq('centre_id', centre.id).eq('status', 'created')
+        .not('link_id', 'is', null).gte('created_at', since).order('created_at', { ascending: false }).limit(3);
+      if (error || !data) return;
+      for (const row of data as { id: string }[]) {
+        if (!live) return;
+        if (row.id === checkId) continue;   // the return check above asks about this one
+        try {
+          const r = await checkPayment(centre.id, row.id);
+          if (live && r.status === 'paid') await paidNow(r.paid_until);
+        } catch { /* quiet: asked again next time the page opens */ }
+      }
+    })();
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [owner, centre.id]);
 
   async function choose(code: PlanCode) {
     setErr(null); setBusy(code);
