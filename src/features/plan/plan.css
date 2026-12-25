@@ -18,6 +18,9 @@
 
 .plan-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .plan-head h2 { margin: 0; }
+/* the period switch may wrap its words (Malayalam with large text was wider than a 360 px phone) */
+.plan-head .segmented { max-width: 100%; }
+.plan-head .segmented button { white-space: normal; line-height: 1.25; padding-block: 6px; }
 
 /* the three plans, sized small → large like the brochure */
 .plan-tiers { display: grid; grid-template-columns: 1fr 1fr 1.15fr; gap: 12px; align-items: end; }
