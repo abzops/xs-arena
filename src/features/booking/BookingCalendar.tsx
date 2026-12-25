@@ -78,7 +78,7 @@ export function BookingCalendar({ day, bookings, onBook, onOpen }: {
         <span className="muted">Tap a slot to book it</span>
       </div>
       <div className="bkc-scroll" ref={scroller}>
-        <div className="bkc-grid" style={{ ['--cell' as string]: `${CELL}px`, width: width + 132 }}>
+        <div className="bkc-grid" style={{ ['--cell' as string]: `${CELL}px`, width: `calc(${width}px + var(--name-w))` }}>
           <div className="bkc-row bkc-times">
             <div className="bkc-name" />
             <div className="bkc-track" style={{ width }}>

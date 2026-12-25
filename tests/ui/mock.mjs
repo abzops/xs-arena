@@ -43,8 +43,9 @@ export const resources = [
   res('r3', 'Pool 1', 'a-pool', 260, 140), res('r4', 'Pool 2', 'a-pool', 260, 140, { session: running(70, 17500, 'Anjali') }),
   res('r5', 'PS5 A', 'a-ps5', 160, 110), res('r6', 'PS5 B', 'a-ps5', 160, 110, { status: 'out_of_service', open_tickets: 1 }),
   res('r7', 'Drift track', 'a-rc', 700, 450),
+  res('r8', 'Championship Table', 'a-snooker', 370, 190, { session: running(50, 16700, 'Vivek') }), res('r9', 'Championship Table 2', 'a-snooker', 370, 190),
 ];
-const floor = { id: floorId, name: 'Main floor', width: 2600, height: 700, outline: [[0, 0], [2600, 0], [2600, 700], [0, 700]], fixtures: [], version: 3 };
+const floor = { id: floorId, name: 'Main floor', width: 4200, height: 700, outline: [[0, 0], [4200, 0], [4200, 700], [0, 700]], fixtures: [], version: 3 };
 const day = new Date(now + 5.5 * 3600e3).toISOString().slice(0, 10);
 const bookings = [{ id: 'b1', activity_id: 'a-snooker', activity: 'Snooker', color: '#16A34A', name: 'Vishnu', phone: '+919800000011', party_size: 2,
   starts_at: `${day}T19:00:00+05:30`, ends_at: `${day}T20:00:00+05:30`, minutes: 60, status: 'confirmed', source: 'online', estimate_paise: 20000, advance_paise: 0,
@@ -67,12 +68,16 @@ const summary = () => ({ today: day, revenue_today: 425000, collected_today: 400
   team_total: 3, low_stock: 1, by_activity_today: { Snooker: 200000, Pool: 125000, PS5: 100000 }, snacks_today: 30000, busy_now: 2, resources_total: 7,
   waiting_now: 0, open_tabs: 1, dues_paise: 45000, last7: Array.from({ length: 7 }, (_, i) => ({ d: new Date(now - (6 - i) * 864e5).toISOString().slice(0, 10), v: 300000 + i * 20000 })),
   birthdays_week: [] });
-const expenses = [{ id: 'e1', centre_id: centre.id, category: 'Electricity', amount_paise: 320000, method: 'upi', paid_from: 'bank', note: 'KSEB bill', spent_on: day,
-  created_at: iso(now - 3600e3), created_by: userId, void_at: null, void_reason: null, photo_path: null, recurring_id: null, created_by_name: 'Anil' }];
+const expenses = [{ id: 'e2', centre_id: centre.id, category: 'Rent', amount_paise: 4283650, method: 'bank', paid_from: 'bank', note: 'December rent and maintenance', spent_on: day,
+  created_at: iso(now - 7200e3), created_by: userId, void_at: null, void_reason: null, photo_path: null, recurring_id: null, created_by_name: 'Anil', status: 'ok' },
+  { id: 'e1', centre_id: centre.id, category: 'Electricity', amount_paise: 320000, method: 'upi', paid_from: 'bank', note: 'KSEB bill', spent_on: day,
+  created_at: iso(now - 3600e3), created_by: userId, void_at: null, void_reason: null, photo_path: null, recurring_id: null, created_by_name: 'Anil', status: 'ok' }];
 const bills = [{ id: 'bill1', centre_id: centre.id, bill_no: 'CC-0012', status: 'paid', total_paise: 37000, paid_paise: 37000, subtotal_paise: 37000, discount_paise: 0,
   created_at: iso(now - 2 * 3600e3), customer_id: null, customers: { full_name: 'Rahul', phone: '+919800000012' }, tab_id: 'tab-old', void_at: null,
   lines: { games: [{ resource: 'Snooker 2', activity: 'Snooker', minutes: 90, amount_paise: 30000 }], items: [{ name: 'Soft drink', qty: 2, amount_paise: 8000 }] } }];
-const customers = [{ id: 'c1', centre_id: centre.id, customer_no: 1, full_name: 'Rahul Krishnan', phone: '+919800000012', email: null, visit_count: 7, last_visit_at: iso(now - 864e5),
+const customers = [{ id: 'c2', centre_id: centre.id, customer_no: 2, full_name: 'Sreelakshmi Gopalakrishnan Nair', phone: '+919800000013', email: null, visit_count: 2, last_visit_at: iso(now - 3 * 864e5),
+  total_spent_paise: 90000, points: 20, tags: [], notes: null, created_at: '2026-11-25T05:00:00Z', status: 'active' },
+  { id: 'c1', centre_id: centre.id, customer_no: 1, full_name: 'Rahul Krishnan', phone: '+919800000012', email: null, visit_count: 7, last_visit_at: iso(now - 864e5),
   total_spent_paise: 260000, points: 120, tags: [], notes: null, created_at: '2026-11-21T05:00:00Z', status: 'active' }];
 
 export function body(url, method = 'GET', post = null) {
@@ -118,7 +123,7 @@ export function body(url, method = 'GET', post = null) {
   if (table === 'activities') return activities;
   if (table === 'resources') return resources;
   if (table === 'products') return [{ id: 'p1', centre_id: centre.id, name: 'Soft drink', price_paise: 4000, stock_qty: 3, reorder_level: 5, kind: 'retail', active: true }];
-  if (table === 'centre_staff') return [me];
+  if (table === 'centre_staff') return [me, { ...me, id: 's2', user_id: '33333333-3333-4333-8333-333333333333', role: 'front_desk', display_name: 'Muhammed Faizal Kunjumuhammed', username: 'faizal.kunjumuhammed', email: null }];
   if (table === 'centres') return [centre];
   return [];
 }
@@ -138,6 +143,9 @@ export async function mockApi(ctx, { lang = 'en', view = 'full' } = {}) {
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
     if (req.url().includes('/realtime/')) return route.abort();
     let data = body(req.url(), req.method(), req.postData());
+    // a row asked for by id (…?id=eq.c1): only that row
+    const idq = new URL(req.url()).searchParams.get('id');
+    if (Array.isArray(data) && idq?.startsWith('eq.')) data = data.filter((r) => String(r.id) === idq.slice(3));
     if (data && data.__status) return route.fulfill({ status: data.__status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ error: data.error ?? 'down' }) });
     if ((req.headers()['accept'] ?? '').includes('vnd.pgrst.object') && Array.isArray(data)) data = data[0] ?? null;
     route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(data) });

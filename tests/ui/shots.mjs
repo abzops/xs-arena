@@ -34,6 +34,72 @@ const measure = () => {
     const scroller = (() => { for (let a = el.parentElement; a; a = a.parentElement) { const o = getComputedStyle(a).overflowX; if (o === 'auto' || o === 'scroll') return true; } return false; })();
     if (own && !scroller && r.right > vw + 1 && cs.position !== 'fixed') faults.push(`off screen: "${text.slice(0, 60)}" right ${Math.round(r.right)} > ${vw}`);
   }
+  // text that runs out of its box (a card, tile, button or cell): past the box's inner edge (its padding)
+  const boxOf = (el) => {
+    for (let a = el; a && a !== document.body; a = a.parentElement) {
+      const c = getComputedStyle(a);
+      const painted = (c.backgroundColor !== 'rgba(0, 0, 0, 0)' && c.backgroundColor !== 'transparent') || parseFloat(c.borderLeftWidth) > 0 || parseFloat(c.borderRightWidth) > 0;
+      if (painted && a.getBoundingClientRect().width < vw - 4) return a;
+      if (c.overflowX !== 'visible') return null;   // inside a scroller: the scroller decides
+    }
+    return null;
+  };
+  for (const el of document.querySelectorAll('body *')) {
+    if (el.closest('svg, canvas, .floor-map, .map, [data-map], [aria-hidden=true]')) continue;
+    const cs = getComputedStyle(el);
+    if (cs.visibility === 'hidden' || +cs.opacity === 0 || cs.textOverflow === 'ellipsis') continue;
+    const box = boxOf(el); if (!box) continue;
+    const b = box.getBoundingClientRect(), bc = getComputedStyle(box);
+    const inL = b.left + parseFloat(bc.borderLeftWidth) + parseFloat(bc.paddingLeft) * 0.5 - 1;
+    const inR = b.right - parseFloat(bc.borderRightWidth) - parseFloat(bc.paddingRight) * 0.5 + 1;
+    for (const n of el.childNodes) {
+      if (n.nodeType !== 3 || !n.textContent.trim()) continue;
+      const rg = document.createRange(); rg.selectNodeContents(n);
+      for (const r of rg.getClientRects()) {
+        if (r.width < 2) continue;
+        if (r.right > inR || r.left < inL) { faults.push(`out of its box: "${n.textContent.trim().slice(0, 40)}" (${Math.round(Math.max(r.right - inR, inL - r.left))} px) <${box.tagName.toLowerCase()} class="${box.className}">`); break; }
+      }
+    }
+  }
+  // text lying over other text (not inside it): each text box against the others
+  const boxes = [];
+  for (const el of document.querySelectorAll('body *')) {
+    if (el.closest('svg, canvas, .floor-map, .map, [data-map], .cal, [aria-hidden=true]')) continue;
+    const cs = getComputedStyle(el);
+    if (cs.visibility === 'hidden' || +cs.opacity === 0 || cs.position === 'fixed' && el.closest('.toasts, [role=status]')) continue;
+    for (const n of el.childNodes) {
+      if (n.nodeType !== 3 || !n.textContent.trim()) continue;
+      const rg = document.createRange(); rg.selectNodeContents(n);
+      // only the part that can be seen: text scrolled out of a scroller (a row of day chips) is not drawn
+      let clip = { left: -1e9, right: 1e9, top: -1e9, bottom: 1e9 };
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        const o = getComputedStyle(a); if (o.overflowX === 'visible' && o.overflowY === 'visible') continue;
+        const q = a.getBoundingClientRect(); clip = { left: Math.max(clip.left, q.left), right: Math.min(clip.right, q.right), top: Math.max(clip.top, q.top), bottom: Math.min(clip.bottom, q.bottom) };
+      }
+      for (const r0 of rg.getClientRects()) {
+        const r = { left: Math.max(r0.left, clip.left), right: Math.min(r0.right, clip.right), top: Math.max(r0.top, clip.top), bottom: Math.min(r0.bottom, clip.bottom) };
+        r.width = r.right - r.left; r.height = r.bottom - r.top;
+        if (r.width > 2 && r.height > 2) boxes.push({ el, r, t: n.textContent.trim().slice(0, 30) });
+      }
+    }
+  }
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const a = boxes[i], b = boxes[j];
+    if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+    const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+    if (w > 3 && h > Math.min(a.r.height, b.r.height) * 0.3) {
+      // two layers (a popup or the floating XS AI button over a page that scrolls under it) are not a
+      // fault, except a button over a button: that one can't be tapped
+      const layer = (el) => { for (let x = el; x; x = x.parentElement) { const p = getComputedStyle(x).position; if (p === 'fixed' || p === 'sticky' || x.matches('[role=dialog]')) return x; } return null; };
+      const la = layer(a.el), lb = layer(b.el);
+      if (la !== lb) {
+        const ba = a.el.closest('button, a'), bb = b.el.closest('button, a');
+        if (!(la && lb && ba && bb && !a.el.closest('[role=dialog]') && !b.el.closest('[role=dialog]'))) continue;   // two things that both stay put
+        faults.push(`button over button: "${a.t}" / "${b.t}"`); continue;
+      }
+      faults.push(`overlap: "${a.t}" / "${b.t}"`);
+    }
+  }
   return [...new Set(faults)];
 };
 
@@ -51,7 +117,7 @@ async function shot(name, size, large, view, go) {
   try { await go(page); } catch (e) { errors.push(`step: ${e.message.split('\n')[0]}`); }
   await page.waitForTimeout(600);
   const file = `${out}/${name}-${size[0]}${large ? '-large' : ''}.png`;
-  await page.screenshot({ path: file, fullPage: false });
+  await page.screenshot({ path: file, fullPage: true });
   const faults = await page.evaluate(measure);
   report.push({ file, faults, errors });
   await ctx.close();

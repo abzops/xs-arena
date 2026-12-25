@@ -135,7 +135,9 @@
 .bkc-legend .sw { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
 .bkc-scroll { overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 10px; scrollbar-width: thin; }
 .bkc-grid { display: grid; position: relative; }
-.bkc-row { display: grid; grid-template-columns: 132px 1fr; border-top: 1px solid var(--hair); }
+/* the names column grows with large text ("Snooker" broke into "Snooke / r" in 104 px) */
+.bkc-grid { --name-w: 8.25rem; }
+.bkc-row { display: grid; grid-template-columns: var(--name-w) 1fr; border-top: 1px solid var(--hair); }
 .bkc-times { border-top: 0; position: sticky; top: 0; z-index: 3; background: var(--paper); }
 .bkc-name { position: sticky; left: 0; z-index: 2; background: var(--paper); padding: 10px 10px 10px 14px; display: grid; align-content: start; gap: 2px;
   box-shadow: 1px 0 0 var(--hair); min-width: 0; }
@@ -167,4 +169,4 @@
 .bkc-bar.st-late { box-shadow: inset 3px 0 0 #d9480f, inset 0 0 0 1.5px #d9480f; }
 .bkc-now { position: absolute; top: 0; bottom: 0; width: 2px; background: #e5484d; z-index: 1; pointer-events: none; }
 .bkc-now::before { content: ""; position: absolute; top: 2px; left: -3px; width: 8px; height: 8px; border-radius: 50%; background: #e5484d; }
-@media (max-width: 719px) { .bkc-row { grid-template-columns: 104px 1fr; } .bkc-name { padding-left: 10px; } }
+@media (max-width: 719px) { .bkc-grid { --name-w: 6.5rem; } .bkc-name { padding-left: 10px; } }

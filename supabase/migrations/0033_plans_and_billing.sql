@@ -191,6 +191,10 @@ begin
   insert into ai_usage(centre_id, month, used) values (p_centre, v_month, 0) on conflict do nothing;
   select used into v_used from ai_usage where centre_id = p_centre and month = v_month for update;
   if v_limit is not null and v_used >= v_limit then
+    -- Pro is the biggest plan: no "upgrade" for it (QA b2aa2a7 small point 2)
+    if v_limit >= coalesce((select limit_value from plan_features where plan = 'pro' and feature = 'xs_ai'), 0) then
+      raise exception 'XS429: You have used all % XS AI commands this month. They start again on the 1st; until then, use the buttons.', v_limit using errcode = 'P0001';
+    end if;
     raise exception 'XS429: You have used all % XS AI commands this month. Upgrade to Pro for more, or use the buttons.', v_limit using errcode = 'P0001';
   end if;
   update ai_usage set used = used + 1 where centre_id = p_centre and month = v_month;

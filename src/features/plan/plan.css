@@ -59,7 +59,8 @@
   .plan-tier, .plan-tier.growth, .plan-tier.pro { padding-top: 20px; }
   .plan-tier.pro { order: -1; padding-top: 44px; }
   .plan-cmp th { padding: 10px 10px; }
-  .plan-cmp td { width: 20%; padding: 10px 2px; font-size: var(--t-xs); }
+  /* capped: with large text "പരിധിയില്ല" was cut in the Pro column (QA b2aa2a7 fault 6) */
+  .plan-cmp td { width: 25%; padding: 10px 5px; font-size: min(var(--t-xs), 11.5px); }
 }
 
 

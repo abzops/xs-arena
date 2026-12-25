@@ -74,8 +74,8 @@ export function ExpensesPage() {
         <button className="btn primary" onClick={() => setAdding(true)} aria-label="Add expense"><Plus size={18} /> <span className="btn-text">Add expense</span></button>
       </div>
 
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <input className="input" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ maxWidth: 200 }} aria-label="Month" />
+      <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+        <input className="input" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ width: '11.5em', maxWidth: '100%' }} aria-label="Month" />
         <b className="num">{formatINR(total)}</b>
       </div>
 

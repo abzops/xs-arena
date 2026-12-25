@@ -301,11 +301,11 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
   value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
-  const [thumb, setThumb] = useState<{ x: number; w: number } | null>(null);
+  const [thumb, setThumb] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   useLayoutEffect(() => {
     const measure = () => {
       const el = wrap.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
-      if (el) setThumb({ x: el.offsetLeft, w: el.offsetWidth });
+      if (el) setThumb({ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });   // y/h: a switch may wrap onto two rows
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -314,7 +314,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
   }, [value, options.length]);
   return (
     <div className="segmented" role="group" aria-label={label} ref={wrap}>
-      {thumb && <span className="thumb" aria-hidden style={{ transform: `translateX(${thumb.x}px)`, width: thumb.w }} />}
+      {thumb && <span className="thumb" aria-hidden style={{ transform: `translate(${thumb.x}px, ${thumb.y}px)`, width: thumb.w, height: thumb.h, top: 0, bottom: 'auto' }} />}
       {options.map((o) => (
         <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
           {o.label}

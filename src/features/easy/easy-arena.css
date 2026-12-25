@@ -6,8 +6,9 @@
 .ez-right b { font-size: 1.15rem; }
 .ez-free-head { display: flex; align-items: center; gap: 10px; }
 .ez-free-head .ez-ok, .ez-free-head .muted { margin-left: auto; font-size: 0.95rem; }
-.ez-free-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 150px), 1fr)); gap: 10px; }
-.ez-free-cell { display: grid; gap: 2px; min-height: 72px; align-content: center; padding: 12px 14px; border-radius: var(--r-lg); border: 2px solid transparent; text-decoration: none; color: var(--ink); }
+/* two across on a phone; with large text (8rem grows with it) one across, so long names fit (QA b2aa2a7 fault 4) */
+.ez-free-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(150px, 8rem)), 1fr)); gap: 10px; }
+.ez-free-cell { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; min-height: 72px; align-content: center; padding: 12px 14px; border-radius: var(--r-lg); border: 2px solid transparent; text-decoration: none; color: var(--ink); }
 .ez-free-cell small { font-size: 0.86rem; }
 .ez-free-cell.free { background: var(--ok-bg); border-color: var(--ok-vivid); }
 .ez-free-cell.free small { color: var(--ok); font-weight: 600; }

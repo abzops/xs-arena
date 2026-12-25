@@ -130,6 +130,8 @@
 .xsai-fab kbd { font: inherit; font-size: .72rem; color: var(--graphite); border: 1px solid var(--hair); border-radius: 6px; padding: 1px 6px; }
 @media (min-width: 720px) { .xsai-fab { display: inline-flex; } }
 @media print { .xsai-fab { display: none !important; } }
+/* the floor designer has its own bar at the bottom; the button covered "Quick layout" (QA b2aa2a7 fault 7) */
+.shell:has(.designer-bar) .xsai-fab { display: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   .xsai-orb-core, .xsai-orb.is-listening::after, .xsai-dots i, .xsai-mic.on { animation: none; }

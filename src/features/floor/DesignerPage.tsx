@@ -321,11 +321,11 @@ function HallInspector({ floor, onChange, editOutline, setEditOutline, count }: 
         <Field label="Length (m)"><input className="input num" inputMode="decimal" value={m(floor.height)}
           onChange={(e) => { const h = Math.max(2, Number(e.target.value) || 0) * 100; onChange({ height: h, outline: shape === 'l' ? lShape(floor.width, h) : shape === 'rect' ? rect(floor.width, h) : floor.outline }); }} /></Field>
       </div>
-      <Segmented label="Hall shape" value={shape} onChange={(v) => {
+      <div className="seg-wrap"><Segmented label="Hall shape" value={shape} onChange={(v) => {
         if (v === 'rect') onChange({ outline: rect(floor.width, floor.height) });
         if (v === 'l') onChange({ outline: lShape(floor.width, floor.height) });
         if (v === 'custom') setEditOutline(true);
-      }} options={[{ value: 'rect', label: 'Rectangle' }, { value: 'l', label: 'L-shape' }, { value: 'custom', label: 'Custom' }]} />
+      }} options={[{ value: 'rect', label: 'Rectangle' }, { value: 'l', label: 'L-shape' }, { value: 'custom', label: 'Custom' }]} /></div>
       <label className="check-row" style={{ padding: 0 }}><input type="checkbox" checked={editOutline} onChange={(e) => setEditOutline(e.target.checked)} />
         <span className="grow">Drag the corners to match your hall</span></label>
       {editOutline && (

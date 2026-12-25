@@ -89,8 +89,23 @@ begin
   perform pg_temp.reset();
   update ai_usage set used = 300 where centre_id = c;
   perform pg_temp.as_user('00000000-0000-0000-0000-000000000941');
-  perform pg_temp.expect_error(format('select ai_use(%L)', c), 'all 300 XS AI commands');
+  perform pg_temp.expect_error(format('select ai_use(%L)', c), 'all 300 XS AI commands this month. Upgrade to Pro');
   perform pg_temp.eq('usage shows on plan page', (plan_usage(c)->>'ai_used')::int, 300);
+end $$;
+-- Pro at its fair-use limit: no "upgrade to Pro" (QA b2aa2a7 small point 2)
+do $$
+declare c uuid := (select v from t where k = 'c')::uuid; v_old text; v_used int;
+begin
+  perform pg_temp.reset();
+  select plan into v_old from centre_subscriptions where centre_id = c;
+  select used into v_used from ai_usage where centre_id = c order by month desc limit 1;
+  update centre_subscriptions set plan = 'pro' where centre_id = c;
+  update ai_usage set used = (select limit_value from plan_features where plan = 'pro' and feature = 'xs_ai') where centre_id = c;
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000941');
+  perform pg_temp.expect_error(format('select ai_use(%L)', c), 'They start again on the 1st');
+  perform pg_temp.reset();
+  update centre_subscriptions set plan = v_old where centre_id = c;
+  update ai_usage set used = v_used where centre_id = c;
 end $$;
 
 -- Downgrade check: with 2 staff besides the owner, Starter (1) is refused
