@@ -7,9 +7,9 @@ import { useCentre } from '../app/centre';
 import { rpc } from '../lib/supabase';
 import { Segmented } from './ui';
 
+import { useLang as useAppLang } from '../lib/lang';
 import { GUIDE_STEPS, type Lang } from './guideSteps';
 
-const LANG_KEY = 'xs-guide-lang';
 const visible = (el: Element) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
 
 export function Guide() {
@@ -17,9 +17,9 @@ export function Guide() {
   const steps = GUIDE_STEPS.filter((s) => !s.perm || can(s.perm));
   const [open, setOpen] = useState(false);
   const [i, setI] = useState(0);
-  const [lang, setLangState] = useState<Lang>(() => { try { return localStorage.getItem(LANG_KEY) === 'ml' ? 'ml' : 'en'; } catch { return 'en'; } });
+  const [lang, setLangApp] = useAppLang();   // the app's one language (xs-standard 3b)
   const [rect, setRect] = useState<DOMRect | null>(null);
-  const setLang = (l: Lang) => { setLangState(l); try { localStorage.setItem(LANG_KEY, l); } catch { /* private mode */ } };
+  const setLang = (l: Lang) => setLangApp(l);
 
   const close = useCallback(() => {
     setOpen(false);

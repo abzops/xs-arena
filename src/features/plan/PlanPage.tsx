@@ -12,6 +12,8 @@ import { errorMessage } from '../../lib/errors';
 import { formatINR } from '../../lib/money';
 import { rpc, supabase } from '../../lib/supabase';
 import { PLAN_LABEL, type Plan, type PlanCode } from '../../lib/types';
+import { dateTimeEn, dateTimeMl } from '../../components/end-notice/endDates';
+import { useLang, type Lang } from '../../lib/lang';
 import { statusWords } from './endNoticeWords';
 import './plan.css';
 
@@ -20,23 +22,36 @@ type Feature = { plan: PlanCode; feature: string; limit_value: number | null };
 type Payment = { id: string; plan: PlanCode; period: Period; amount_paise: number; status: string; paid_at: string | null; period_end: string | null; created_at: string };
 
 const rupees = (paise: number) => formatINR(paise);
-const dayWord = (ms: number) => { const d = ms / 86_400_000; const n = d >= 10 ? Math.round(d) : Math.round(d * 10) / 10; return `${n} day${n === 1 ? '' : 's'}`; };
-const dateText = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+// Every word on this page and the pay sheet follows the app's one language (xs-standard 3b).
+const ML_MONTHS = ['ജനുവരി', 'ഫെബ്രുവരി', 'മാർച്ച്', 'ഏപ്രിൽ', 'മേയ്', 'ജൂൺ', 'ജൂലൈ', 'ഓഗസ്റ്റ്', 'സെപ്റ്റംബർ', 'ഒക്ടോബർ', 'നവംബർ', 'ഡിസംബർ'];
+const istParts = (iso: string) => Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'numeric', year: 'numeric' })
+  .formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
+const dateIn = (iso: string, lang: Lang) => {
+  if (lang === 'en') return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+  const { day, month, year } = istParts(iso); return `${ML_MONTHS[Number(month) - 1]} ${Number(day)}, ${year}`;
+};
+const dayWord = (ms: number, lang: Lang) => { const d = ms / 86_400_000; const n = d >= 10 ? Math.round(d) : Math.round(d * 10) / 10;
+  return lang === 'ml' ? `${n} ദിവസം` : `${n} day${n === 1 ? '' : 's'}`; };
+const TAGLINE_ML: Record<string, string> = { 'Up to 2 tables': '2 ടേബിൾ വരെ', 'Up to 6 tables': '6 ടേബിൾ വരെ', Unlimited: 'പരിധിയില്ല' };
+const tr = (lang: Lang) => (en: string, ml: string) => (lang === 'ml' ? ml : en);
 
 // The rows of the comparison, in brochure order.
-const ROWS: { label: string; feature: string; kind: 'limit' | 'flag'; unit?: string }[] = [
-  { label: 'Tables, consoles & tracks', feature: 'resources', kind: 'limit' },
-  { label: 'Staff logins besides you', feature: 'staff_logins', kind: 'limit' },
-  { label: 'Floor, bills, UPI & shifts', feature: 'billing', kind: 'flag' },
-  { label: 'Online bookings', feature: 'online_booking', kind: 'flag' },
-  { label: 'XS AI assistant', feature: 'xs_ai', kind: 'limit', unit: ' / month' },
-  { label: 'Loyalty points & RC fleet', feature: 'loyalty', kind: 'flag' },
-  { label: 'TV board', feature: 'tv_display', kind: 'flag' },
+const ROWS: { label: string; ml: string; feature: string; kind: 'limit' | 'flag'; unit?: [string, string] }[] = [
+  { label: 'Tables, consoles & tracks', ml: 'ടേബിൾ, കൺസോൾ, ട്രാക്ക്', feature: 'resources', kind: 'limit' },
+  { label: 'Staff logins besides you', ml: 'നിങ്ങളെ കൂടാതെ സ്റ്റാഫ് ലോഗിൻ', feature: 'staff_logins', kind: 'limit' },
+  { label: 'Floor, bills, UPI & shifts', ml: 'ഫ്ലോർ, ബിൽ, UPI, ഷിഫ്റ്റ്', feature: 'billing', kind: 'flag' },
+  { label: 'Online bookings', ml: 'ഓൺലൈൻ ബുക്കിങ്', feature: 'online_booking', kind: 'flag' },
+  { label: 'XS AI assistant', ml: 'XS AI അസിസ്റ്റന്റ്', feature: 'xs_ai', kind: 'limit', unit: [' / month', ' / മാസം'] },
+  { label: 'Loyalty points & RC fleet', ml: 'ലോയൽറ്റി പോയിന്റ്, RC കാറുകൾ', feature: 'loyalty', kind: 'flag' },
+  { label: 'TV board', ml: 'TV ബോർഡ്', feature: 'tv_display', kind: 'flag' },
 ];
 
 export function PlanPage() {
   const { centre, role, plan, subscription, limits } = useCentre();
   const owner = role === 'owner';
+  const [lang] = useLang();
+  const t = tr(lang);
+  const dateText = (iso: string) => dateIn(iso, lang);
   const qc = useQueryClient();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
@@ -85,12 +100,14 @@ export function PlanPage() {
           if (r.status === 'paid') {
             await qc.invalidateQueries({ queryKey: ['centre'] });
             await qc.invalidateQueries({ queryKey: ['saas-payments', centre.id] });
-            toast(`Payment received. Thank you!${r.paid_until ? ` Your plan runs until ${dateText(r.paid_until)}.` : ''}`);
+            toast(t(`Payment received. Thank you!${r.paid_until ? ` Your plan runs until ${dateText(r.paid_until)}.` : ''}`,
+              `പണം കിട്ടി. നന്ദി!${r.paid_until ? ` ${dateText(r.paid_until)} വരെ പ്ലാൻ ഉണ്ട്.` : ''}`));
             break;
           }
-          if (r.status === 'expired' || r.status === 'cancelled') { setErr('That payment was not completed. You can try again.'); break; }
+          if (r.status === 'expired' || r.status === 'cancelled') { setErr(t('That payment was not completed. You can try again.', 'ആ പേയ്മെന്റ് പൂർത്തിയായില്ല. വീണ്ടും ശ്രമിക്കാം.')); break; }
         } catch (e) { setErr(errorMessage(e)); break; }
-        if (i === 5) setErr('We have not received the payment yet. If money left your account, it will show here within a few minutes — or write to support@xelorsoft.com.');
+        if (i === 5) setErr(t('We have not received the payment yet. If money left your account, it will show here within a few minutes — or write to support@xelorsoft.com.',
+          'പണം ഇതുവരെ കിട്ടിയിട്ടില്ല. അക്കൗണ്ടിൽ നിന്ന് പണം പോയിട്ടുണ്ടെങ്കിൽ കുറച്ചു മിനിറ്റിനുള്ളിൽ ഇവിടെ കാണാം — അല്ലെങ്കിൽ support@xelorsoft.com-ൽ എഴുതൂ.'));
         await new Promise((r) => setTimeout(r, 2500));
       }
       setChecking(false);
@@ -98,7 +115,7 @@ export function PlanPage() {
       params.delete('razorpay_payment_link_reference_id'); params.delete('razorpay_payment_link_status'); params.delete('razorpay_signature');
       setParams(params, { replace: true });
     })();
-  }, [params, setParams, centre.id, qc, toast]);
+  }, [params, setParams, centre.id, qc, toast, t, dateText]);
 
   async function choose(code: PlanCode) {
     setErr(null); setBusy(code);
@@ -126,39 +143,39 @@ export function PlanPage() {
 
   return (
     <div className="stack lg plan-page">
-      <div className="page-head"><h1>Plan</h1></div>
+      <div className="page-head"><h1>{t('Plan', 'പ്ലാൻ')}</h1></div>
 
       <section className={`card plan-now ${ok ? '' : 'ended'}`} data-testid="plan-now">
         <div className="plan-now-head">
           <div>
-            <span className="muted plan-k">Your plan</span>
-            <b className="plan-name">XS Arena {PLAN_LABEL[plan]}{trial ? ' · free trial' : ''}</b>
+            <span className="muted plan-k">{t('Your plan', 'നിങ്ങളുടെ പ്ലാൻ')}</span>
+            <b className="plan-name">XS Arena {PLAN_LABEL[plan]}{trial ? t(' · free trial', ' · ഫ്രീ ട്രയൽ') : ''}</b>
             <span className={ok ? 'muted' : 'plan-bad'}>
-              {!ok ? 'Ended. You can still see and export everything; choose a plan to make changes again.'
-                : subscription?.notice ? statusWords(subscription.notice)
-                : trial ? `${daysLeft === 0 ? 'Ends today' : daysLeft === 1 ? 'Ends tomorrow' : `${daysLeft ?? 0} days left`} · ends ${dateText(endIso!)}`
-                : endIso ? `Paid until ${dateText(endIso)}${subscription?.period === 'year' ? ' · yearly' : subscription?.period === 'month' ? ' · monthly' : ''}`
-                : 'Active'}
+              {subscription?.notice ? statusWords(subscription.notice, lang)
+                : !ok ? t('Ended. You can still see and export everything; choose a plan to make changes again.', 'കഴിഞ്ഞു. എല്ലാം കാണാനും ഡൗൺലോഡ് ചെയ്യാനും പറ്റും; വീണ്ടും മാറ്റങ്ങൾ വരുത്താൻ ഒരു പ്ലാൻ എടുക്കൂ.')
+                : trial ? `${daysLeft === 0 ? t('Ends today', 'ഇന്ന് തീരും') : daysLeft === 1 ? t('Ends tomorrow', 'നാളെ തീരും') : t(`${daysLeft ?? 0} days left`, `${daysLeft ?? 0} ദിവസം കൂടി`)} · ${t('ends', 'തീരുന്നത്')} ${dateText(endIso!)}`
+                : endIso ? `${t('Paid until', 'പണം അടച്ചത്')} ${dateText(endIso)}${subscription?.period === 'year' ? t(' · yearly', ' · വർഷത്തേക്ക്') : subscription?.period === 'month' ? t(' · monthly', ' · മാസത്തേക്ക്') : ''}`
+                : t('Active', 'ആക്റ്റീവ്')}
             </span>
           </div>
-          {trial && ok && <span className="badge ok">Trial</span>}
+          {trial && ok && <span className="badge ok">{t('Trial', 'ട്രയൽ')}</span>}
         </div>
         {u && (
           <div className="plan-usage">
-            <Meter label="Tables, consoles & tracks" used={u.resources} limit={lim('resources')} />
-            <Meter label="Staff logins" used={u.staff} limit={lim('staff_logins')} />
-            {lim('xs_ai') !== undefined && <Meter label="XS AI this month" used={u.ai_used} limit={lim('xs_ai')} />}
+            <Meter lang={lang} label={t('Tables, consoles & tracks', 'ടേബിൾ, കൺസോൾ, ട്രാക്ക്')} used={u.resources} limit={lim('resources')} />
+            <Meter lang={lang} label={t('Staff logins', 'സ്റ്റാഫ് ലോഗിൻ')} used={u.staff} limit={lim('staff_logins')} />
+            {lim('xs_ai') !== undefined && <Meter lang={lang} label={t('XS AI this month', 'ഈ മാസം XS AI')} used={u.ai_used} limit={lim('xs_ai')} />}
           </div>
         )}
       </section>
 
-      {checking && <Notice tone="info">Checking your payment with Razorpay…</Notice>}
+      {checking && <Notice tone="info">{t('Checking your payment with Razorpay…', 'Razorpay-യിൽ പേയ്മെന്റ് നോക്കുന്നു…')}</Notice>}
       {err && <Notice tone="bad">{err}</Notice>}
 
       <div className="plan-head">
-        <h2>{trial || !ok ? 'Choose your plan' : 'Change or renew'}</h2>
-        <Segmented label="Billing period" value={period} onChange={setPeriod}
-          options={[{ value: 'month', label: 'Monthly' }, { value: 'year', label: 'Yearly · 2 months free' }]} />
+        <h2>{trial || !ok ? t('Choose your plan', 'പ്ലാൻ തിരഞ്ഞെടുക്കൂ') : t('Change or renew', 'മാറ്റുക അല്ലെങ്കിൽ പുതുക്കുക')}</h2>
+        <Segmented label={t('Billing period', 'കാലാവധി')} value={period} onChange={setPeriod}
+          options={[{ value: 'month', label: t('Monthly', 'മാസത്തേക്ക്') }, { value: 'year', label: t('Yearly · 2 months free', 'വർഷത്തേക്ക് · 2 മാസം ഫ്രീ') }]} />
       </div>
 
       <div className="plan-tiers">
@@ -166,23 +183,25 @@ export function PlanPage() {
           const current = !trial && ok && p.code === plan;
           return (
             <article key={p.code} className={`plan-tier ${p.code}`} data-testid={`plan-${p.code}`}>
-              {p.code === 'pro' && <span className="plan-badge">Recommended</span>}
+              {p.code === 'pro' && <span className="plan-badge">{t('Recommended', 'ശുപാർശ ചെയ്യുന്നത്')}</span>}
               <span className="tn">{p.name}</span>
               <b className="tp">{rupees(price(p))}</b>
-              <span className="tper">per {period === 'year' ? 'year' : 'month'}</span>
-              <span className="tl">{p.tagline}</span>
+              <span className="tper">{period === 'year' ? t('per year', 'ഒരു വർഷത്തേക്ക്') : t('per month', 'ഒരു മാസത്തേക്ക്')}</span>
+              <span className="tl">{lang === 'ml' ? TAGLINE_ML[p.tagline ?? ''] ?? p.tagline : p.tagline}</span>
               {owner ? (
                 <button className={`btn ${p.code === 'pro' ? 'primary' : ''}`} disabled={!!busy || checking}
                   onClick={() => { setErr(null); setPaying(p.code); }} data-testid={`choose-${p.code}`}>
-                  {busy === p.code ? 'Opening Razorpay…' : current ? 'Renew' : `Choose ${p.name}`}
+                  {busy === p.code ? t('Opening Razorpay…', 'Razorpay തുറക്കുന്നു…') : current ? t('Renew', 'പുതുക്കുക') : t(`Choose ${p.name}`, `${p.name} എടുക്കാം`)}
                 </button>
-              ) : <span className="muted tsm">{current ? 'Current plan' : ''}</span>}
+              ) : <span className="muted tsm">{current ? t('Current plan', 'ഇപ്പോഴത്തെ പ്ലാൻ') : ''}</span>}
             </article>
           );
         })}
       </div>
-      {gap > 0 && <p className="plan-gap">Pro is only <b>{rupees(gap)}</b> more than Growth — no limits, unlimited XS AI and the TV board.</p>}
-      {!owner && <Notice tone="info">Only the owner can pay for XS Arena.</Notice>}
+      {gap > 0 && <p className="plan-gap">{lang === 'ml'
+        ? <>Growth-നേക്കാൾ <b>{rupees(gap)}</b> മാത്രം കൂടുതൽ: Pro-യിൽ പരിധികളില്ല, XS AI പരിധിയില്ലാതെ, TV ബോർഡും.</>
+        : <>Pro is only <b>{rupees(gap)}</b> more than Growth — no limits, unlimited XS AI and the TV board.</>}</p>}
+      {!owner && <Notice tone="info">{t('Only the owner can pay for XS Arena.', 'XS Arena-യ്ക്ക് ഉടമയ്ക്ക് മാത്രമേ പണം അടയ്ക്കാൻ പറ്റൂ.')}</Notice>}
 
       <section className="card flush">
         <table className="plan-cmp">
@@ -190,36 +209,40 @@ export function PlanPage() {
           <tbody>
             {ROWS.map((r) => (
               <tr key={r.feature}>
-                <th>{r.label}</th>
+                <th>{lang === 'ml' ? r.ml : r.label}</th>
                 {list.map((p) => {
                   const f = feat(p.code, r.feature);
-                  const cell = !f ? <Minus size={16} className="no" aria-label="Not included" />
+                  const cell = !f ? <Minus size={16} className="no" aria-label={t('Not included', 'ഇല്ല')} />
                     : r.kind === 'flag' || f.limit_value === null
-                      ? (r.kind === 'limit' ? 'Unlimited' : <Check size={18} className="yes" aria-label="Included" />)
-                      : r.feature === 'xs_ai' && p.code === 'pro' ? 'Unlimited*' : `${r.feature === 'resources' ? 'Up to ' : ''}${f.limit_value}${r.unit ?? ''}`;
+                      ? (r.kind === 'limit' ? t('Unlimited', 'പരിധിയില്ല') : <Check size={18} className="yes" aria-label={t('Included', 'ഉണ്ട്')} />)
+                      : r.feature === 'xs_ai' && p.code === 'pro' ? t('Unlimited*', 'പരിധിയില്ല*')
+                      : r.feature === 'resources' ? t(`Up to ${f.limit_value}`, `${f.limit_value} വരെ`)
+                      : `${f.limit_value}${r.unit ? (lang === 'ml' ? r.unit[1] : r.unit[0]) : ''}`;
                   return <td key={p.code} className={p.code === 'pro' ? 'pro' : ''}>{cell}</td>;
                 })}
               </tr>
             ))}
           </tbody>
         </table>
-        <p className="muted tsm plan-foot">*Fair use, about 3,000 AI commands a month. Prices per centre. A new period starts when the current one ends — trial days you have left are kept.</p>
+        <p className="muted tsm plan-foot">{t('*Fair use, about 3,000 AI commands a month. Prices per centre. A new period starts when the current one ends — trial days you have left are kept.',
+          '*ന്യായമായ ഉപയോഗം: മാസം ഏകദേശം 3,000 AI കമാൻഡ്. വില ഓരോ സെന്ററിനും. ഇപ്പോഴത്തേത് തീരുമ്പോഴാണ് പുതിയ കാലാവധി തുടങ്ങുന്നത് — ബാക്കിയുള്ള ട്രയൽ ദിവസങ്ങൾ നഷ്ടപ്പെടില്ല.')}</p>
       </section>
 
-      <p className="muted tsm plan-secure"><ShieldCheck size={16} /> Pay by UPI, card or net banking on Razorpay. XS Arena never sees your card or bank details.</p>
+      <p className="muted tsm plan-secure"><ShieldCheck size={16} /> {t('Pay by UPI, card or net banking on Razorpay. XS Arena never sees your card or bank details.',
+        'Razorpay-യിൽ UPI, കാർഡ്, നെറ്റ് ബാങ്കിങ് വഴി അടയ്ക്കാം. നിങ്ങളുടെ കാർഡ്, ബാങ്ക് വിവരങ്ങൾ XS Arena കാണില്ല.')}</p>
 
       {paying && (
-        <PaySheet centreId={centre.id} plan={list.find((x) => x.code === paying)!} period={period} trial={trial}
+        <PaySheet lang={lang} centreId={centre.id} plan={list.find((x) => x.code === paying)!} period={period} trial={trial}
           busy={busy === paying} onPay={() => void choose(paying)} onClose={() => setPaying(null)} />
       )}
 
       {owner && !!payments.data?.length && (
         <section className="card stack">
-          <h2>Payments</h2>
+          <h2>{t('Payments', 'പേയ്മെന്റുകൾ')}</h2>
           <ul className="list flush">
             {payments.data.map((p) => (
               <li key={p.id} className="item row" style={{ justifyContent: 'space-between' }}>
-                <span>{PLAN_LABEL[p.plan]} · {p.period === 'year' ? '1 year' : '1 month'}<br /><span className="muted tsm">Paid {p.paid_at ? dateText(p.paid_at) : ''}{p.period_end ? ` · until ${dateText(p.period_end)}` : ''}</span></span>
+                <span>{PLAN_LABEL[p.plan]} · {p.period === 'year' ? t('1 year', '1 വർഷം') : t('1 month', '1 മാസം')}<br /><span className="muted tsm">{t('Paid', 'അടച്ചത്')} {p.paid_at ? dateText(p.paid_at) : ''}{p.period_end ? ` · ${t('until', 'വരെ:')} ${dateText(p.period_end)}` : ''}</span></span>
                 <b>{rupees(p.amount_paise)}</b>
               </li>
             ))}
@@ -231,12 +254,13 @@ export function PlanPage() {
 }
 
 type Quote = { kind: 'new' | 'renewal' | 'upgrade'; start: string; end: string; list: number; credit: number; cash: number; bonus_seconds: number };
-const whenText = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+const whenText = (iso: string, lang: Lang) => (lang === 'ml' ? dateTimeMl(iso) : dateTimeEn(iso)) + ` ${istParts(iso).year}`;
 
 /** Before paying: the real start, end and amount (the same quote the payment uses), then the Pay button. */
-function PaySheet({ centreId, plan, period, trial, busy, onPay, onClose }: {
-  centreId: string; plan: Plan; period: Period; trial: boolean; busy: boolean; onPay: () => void; onClose: () => void;
+function PaySheet({ lang, centreId, plan, period, trial, busy, onPay, onClose }: {
+  lang: Lang; centreId: string; plan: Plan; period: Period; trial: boolean; busy: boolean; onPay: () => void; onClose: () => void;
 }) {
+  const t = tr(lang);
   const quote = useQuery({
     queryKey: ['saas-quote', centreId, plan.code, period],
     queryFn: () => rpc<Quote>('quote_saas_payment', { p_centre: centreId, p_plan: plan.code, p_period: period }),
@@ -245,38 +269,41 @@ function PaySheet({ centreId, plan, period, trial, busy, onPay, onClose }: {
   const q = quote.data;
   const [now] = useState(() => Date.now());
   return (
-    <Sheet title={`${plan.name} · ${period === 'year' ? '1 year' : '1 month'}`} onClose={onClose}>
+    <Sheet title={`${plan.name} · ${period === 'year' ? t('1 year', '1 വർഷം') : t('1 month', '1 മാസം')}`} onClose={onClose}>
       {quote.isPending && <Loading rows={3} />}
       {quote.error && <Notice tone="bad">{errorMessage(quote.error)}</Notice>}
       {q && (
         <div className="stack pay-sheet" data-testid="pay-sheet">
           <dl className="pay-dates">
-            <div><dt>Starts</dt><dd data-testid="pay-start">{whenText(q.start)}</dd></div>
-            <div><dt>Ends</dt><dd data-testid="pay-end">{whenText(q.end)}</dd></div>
-            <div><dt>You pay</dt><dd className="num" data-testid="pay-amount">{rupees(q.cash)}</dd></div>
+            <div><dt>{t('Starts', 'തുടങ്ങുന്നത്')}</dt><dd data-testid="pay-start">{whenText(q.start, lang)}</dd></div>
+            <div><dt>{t('Ends', 'തീരുന്നത്')}</dt><dd data-testid="pay-end">{whenText(q.end, lang)}</dd></div>
+            <div><dt>{t('You pay', 'അടയ്ക്കേണ്ടത്')}</dt><dd className="num" data-testid="pay-amount">{rupees(q.cash)}</dd></div>
           </dl>
           <ul className="pay-why muted">
-            {Date.parse(q.start) > now + 60_000 && <li>{trial ? 'Your free trial' : 'Your current plan'} stays until it starts.</li>}
-            {Date.parse(q.start) < now - 60_000 && <li>It starts {dayWord(now - Date.parse(q.start))} back: the extra days after your plan ended are counted.</li>}
-            {q.credit > 0 && q.cash < q.list && <li>{rupees(q.credit)} not yet used on your current plan comes off the price of {rupees(q.list)}.</li>}
-            {q.bonus_seconds > 0 && <li>Your unused {rupees(q.credit)} adds {dayWord(q.bonus_seconds * 1000)} to {plan.name}.</li>}
-            <li>Nothing renews by itself. No GST is added.</li>
+            {Date.parse(q.start) > now + 60_000 && <li>{trial ? t('Your free trial stays until it starts.', 'അതു തുടങ്ങുന്നതു വരെ ഫ്രീ ട്രയൽ തുടരും.') : t('Your current plan stays until it starts.', 'അതു തുടങ്ങുന്നതു വരെ ഇപ്പോഴത്തെ പ്ലാൻ തുടരും.')}</li>}
+            {Date.parse(q.start) < now - 60_000 && <li>{t(`It starts ${dayWord(now - Date.parse(q.start), lang)} back: the extra days after your plan ended are counted.`,
+              `${dayWord(now - Date.parse(q.start), lang)} മുമ്പ് മുതലാണ് തുടങ്ങുന്നത്: പ്ലാൻ തീർന്ന ശേഷം കിട്ടിയ അധിക ദിവസങ്ങൾ കണക്കിൽ വരും.`)}</li>}
+            {q.credit > 0 && q.cash < q.list && <li>{t(`${rupees(q.credit)} not yet used on your current plan comes off the price of ${rupees(q.list)}.`,
+              `ഇപ്പോഴത്തെ പ്ലാനിൽ ഉപയോഗിക്കാത്ത ${rupees(q.credit)} ${rupees(q.list)} വിലയിൽ നിന്ന് കുറയ്ക്കും.`)}</li>}
+            {q.bonus_seconds > 0 && <li>{t(`Your unused ${rupees(q.credit)} adds ${dayWord(q.bonus_seconds * 1000, lang)} to ${plan.name}.`,
+              `ഉപയോഗിക്കാത്ത ${rupees(q.credit)} കൊണ്ട് ${plan.name}-ൽ ${dayWord(q.bonus_seconds * 1000, lang)} കൂടുതൽ കിട്ടും.`)}</li>}
+            <li>{t('Nothing renews by itself. No GST is added.', 'തനിയെ ഒന്നും പുതുക്കില്ല. GST ചേർക്കുന്നില്ല.')}</li>
           </ul>
           <button className="btn primary block" disabled={busy} onClick={onPay} data-testid="pay-go">
-            {busy ? 'Opening Razorpay…' : `Pay ${rupees(q.cash)} on Razorpay`}</button>
+            {busy ? t('Opening Razorpay…', 'Razorpay തുറക്കുന്നു…') : t(`Pay ${rupees(q.cash)} on Razorpay`, `Razorpay-യിൽ ${rupees(q.cash)} അടയ്ക്കാം`)}</button>
         </div>
       )}
     </Sheet>
   );
 }
 
-function Meter({ label, used, limit }: { label: string; used: number; limit: number | undefined }) {
+function Meter({ lang, label, used, limit }: { lang: Lang; label: string; used: number; limit: number | undefined }) {
   const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
   return (
     <div className="meter">
-      <div className="meter-top"><span>{label}</span><b>{used}{limit !== undefined ? ` of ${limit}` : ''}</b></div>
+      <div className="meter-top"><span>{label}</span><b>{used}{limit !== undefined ? (lang === 'ml' ? ` / ${limit}` : ` of ${limit}`) : ''}</b></div>
       {limit !== undefined && <div className="meter-bar" role="progressbar" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={used} aria-label={label}><i style={{ width: `${pct}%` }} className={pct >= 100 ? 'full' : pct >= 80 ? 'near' : ''} /></div>}
-      {limit === undefined && <span className="muted tsm">Unlimited</span>}
+      {limit === undefined && <span className="muted tsm">{lang === 'ml' ? 'പരിധിയില്ല' : 'Unlimited'}</span>}
     </div>
   );
 }

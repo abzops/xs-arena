@@ -1,7 +1,7 @@
 // Big, plain pieces for Easy view: one question on the screen at a time (from XS Salon).
 import { ArrowLeft } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
-import { useLang } from '../../lib/view';
+import { useLang } from '../../lib/lang';
 import { useWords } from './words';
 
 export function Step({ n, of, title, onBack, children, foot }: { n: number; of: number; title: string; onBack: () => void; children: ReactNode; foot?: ReactNode }) {

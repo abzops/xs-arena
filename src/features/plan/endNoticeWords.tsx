@@ -80,10 +80,18 @@ export function popupWords(n: EndNotice, isOwner: boolean, price: NoticePrice): 
   };
 }
 
-/** One sentence for the Plan page. */
-export function statusWords(n: EndNotice): string {
+/** One sentence for the Plan page, in the app's one language. */
+export function statusWords(n: EndNotice, lang: 'en' | 'ml' = 'en'): string {
+  const T = trial(n) ? 'Your free trial' : 'Your plan', M = trial(n) ? 'ഫ്രീ ട്രയൽ' : 'പ്ലാൻ';
+  if (lang === 'ml') {
+    const by = dateTimeMl(n.pay_by);
+    switch (n.stage) {
+      case 'ending': return `${M} ${n.days_left === 0 ? 'ഇന്ന്' : n.days_left === 1 ? 'നാളെ' : `${n.days_left} ദിവസം കഴിഞ്ഞ്`} തീരും. അതിനു മുമ്പ് പണം അടച്ചാൽ ഇത് തീരുമ്പോൾ പുതിയ കാലാവധി തുടങ്ങും.`;
+      case 'pay_by': case 'last_day': return `${M} കഴിഞ്ഞു. ${by} വരെ ആപ്പ് പഴയതുപോലെ ഉപയോഗിക്കാം.`;
+      default: return `${M} കഴിഞ്ഞു. കാണാനും ഡൗൺലോഡ് ചെയ്യാനും പറ്റും; ഒന്നും ഡിലീറ്റ് ആകില്ല. വീണ്ടും മാറ്റങ്ങൾ വരുത്താൻ പണം അടയ്ക്കൂ.`;
+    }
+  }
   const by = dateTimeEn(n.pay_by);
-  const T = trial(n) ? 'Your free trial' : 'Your plan';
   switch (n.stage) {
     case 'ending': return `${T} ends ${n.days_left === 0 ? 'today' : n.days_left === 1 ? 'tomorrow' : `in ${n.days_left} days`}. Pay before then and the new period starts when this one ends.`;
     case 'pay_by': case 'last_day': return `${T} has ended. The app works as usual until ${by}.`;

@@ -5,7 +5,8 @@ import { LogOut } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useCentre } from '../../app/centre';
 import { AppearanceControl } from '../../components/Appearance';
-import { Field, Notice, useToast } from '../../components/ui';
+import { Field, Notice, Segmented, useToast } from '../../components/ui';
+import { useLang } from '../../lib/lang';
 import { errorMessage } from '../../lib/errors';
 import { rpc, supabase } from '../../lib/supabase';
 import { PLAN_LABEL, ROLE_LABEL } from '../../lib/types';
@@ -28,6 +29,7 @@ function FreeAddonButton() {
 }
 
 export function SettingsPage() {
+  const [lang, setLang] = useLang();   // the app's one language (xs-standard 3b)
   useEffect(() => { if (window.location.hash === '#my-profile') document.getElementById('my-profile')?.scrollIntoView({ block: 'center' }); }, []);
   const { centre, can, role, plan, subscription, hasFeature } = useCentre();
   const qc = useQueryClient();
@@ -72,6 +74,10 @@ export function SettingsPage() {
       <div className="page-head"><h1>Settings</h1></div>
 
       <div className="card appearance-row"><h2>Appearance</h2><AppearanceControl /></div>
+
+      <div className="card appearance-row" data-testid="language-setting"><h2>{lang === 'ml' ? 'ഭാഷ' : 'Language'}</h2>
+        <Segmented label="Language" value={lang} onChange={setLang} options={[{ value: 'en', label: 'English' }, { value: 'ml', label: 'മലയാളം' }]} />
+      </div>
 
       <section className="card stack">
         <h2>Alerts on this device</h2>

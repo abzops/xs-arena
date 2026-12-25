@@ -1,5 +1,5 @@
 // Easy view words, English and Malayalam (same pattern as XS Salon's Easy view).
-import { useLang } from '../../lib/view';
+import { useLang } from '../../lib/lang';
 
 const en = {
   home: 'Home', floor: 'Floor', bookings: 'Bookings', bills: 'Bills', more: 'More',

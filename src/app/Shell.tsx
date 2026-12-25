@@ -18,7 +18,9 @@ import { Avatar } from '../features/settings/CentreProfile';
 import { useWords } from '../features/easy/words';
 import { EndNoticeBanner, EndNoticePopup } from '../components/end-notice/EndNotice';
 import { bannerWords, popupWords } from '../features/plan/endNoticeWords';
-import { useLang, useView } from '../lib/view';
+import { useLang } from '../lib/lang';
+import { menuWord } from '../lib/menuWords';
+import { useView } from '../lib/view';
 import { mediaUrl } from '../lib/media';
 
 type NavGroup = 'daily' | 'more' | 'setup';
@@ -65,7 +67,7 @@ export function Shell() {
   // plan-end notice (0035): line at the top for everyone; popup once a day during the extra days
   const notice = centre.status === 'active' ? subscription?.notice ?? null : null;
   const owner = role === 'owner';
-  const say = (label: string) => (easy ? ({ Home: w.home, Floor: w.floor, Bookings: w.bookings, Bills: w.bills } as Record<string, string>)[label] ?? label : label);
+  const say = (label: string) => menuWord(label, lang);
   const swap = () => { setView(easy ? 'full' : 'easy'); setMore(false); };
   useEffect(() => { document.documentElement.dataset.view = view; return () => { delete document.documentElement.dataset.view; }; }, [view]);
   const location = useLocation();
@@ -136,11 +138,11 @@ export function Shell() {
         <div className="gym-block">
           <strong>{centre.name}</strong>
           <span>XS Arena · {ROLE_LABEL[role]}</span>
-          {trialDays !== null && trialDays >= 0 && <span>{trialDays === 0 ? 'Trial ends today' : trialDays === 1 ? 'Trial ends tomorrow' : `Trial ends in ${trialDays} days`}</span>}
+          {trialDays !== null && trialDays >= 0 && <span>{trialDays === 0 ? say('Trial ends today') : trialDays === 1 ? say('Trial ends tomorrow') : lang === 'ml' ? `ട്രയൽ ${trialDays} ദിവസം കൂടി` : `Trial ends in ${trialDays} days`}</span>}
         </div>
         {items.filter((n) => n.group === 'daily').map((n) => (
           <NavLink key={n.label} to={link(n)} end={!n.to} onClick={tab} title={n.label} className={n.to === 'ai' ? 'nav-ai' : undefined} data-guide={`nav-${n.to || 'home'}`}>
-            <n.icon size={20} strokeWidth={1.9} /> <span className="nav-label">{n.label}</span>
+            <n.icon size={20} strokeWidth={1.9} /> <span className="nav-label">{say(n.label)}</span>
           </NavLink>
         ))}
         {(['more', 'setup'] as const).map((g) => {
@@ -151,12 +153,12 @@ export function Shell() {
           return (
             <div key={g} className={`nav-group${open ? ' open' : ''}`}>
               <button className="nav-group-head" onClick={() => toggleGroup(g)} aria-expanded={open} title={GROUP_LABEL[g]} data-guide={`group-${g}`}>
-                <Icon size={18} strokeWidth={1.9} /> <span className="nav-label">{GROUP_LABEL[g]}</span>
+                <Icon size={18} strokeWidth={1.9} /> <span className="nav-label">{say(GROUP_LABEL[g])}</span>
                 <ChevronDown size={16} className="nav-chev" aria-hidden />
               </button>
               {open && list.map((n) => (
                 <NavLink key={n.label} to={link(n)} onClick={tab} title={n.label} data-guide={`nav-${n.to}`}>
-                  <n.icon size={20} strokeWidth={1.9} /> <span className="nav-label">{n.label}</span>
+                  <n.icon size={20} strokeWidth={1.9} /> <span className="nav-label">{say(n.label)}</span>
                 </NavLink>
               ))}
             </div>
@@ -168,14 +170,14 @@ export function Shell() {
           <span className="grow nav-label">{me.display_name}</span>
         </Link>
         <button className="signout" onClick={startGuide} title="How to use XS Arena" data-guide="guide">
-          <CircleHelp size={20} strokeWidth={1.9} /> <span className="nav-label">How to use</span>
+          <CircleHelp size={20} strokeWidth={1.9} /> <span className="nav-label">{say('How to use')}</span>
         </button>
         <button className="signout" onClick={swap} title={easy ? w.fullView : w.easyView} data-testid="view-swap">
           <ALargeSmall size={20} strokeWidth={1.9} /> <span className="nav-label">{easy ? w.fullView : w.easyView}</span>
         </button>
         <AppearanceButton className="signout" />
         <button className="signout" onClick={() => supabase.auth.signOut()} title="Sign out">
-          <LogOut size={20} strokeWidth={1.9} /> <span className="nav-label">Sign out</span>
+          <LogOut size={20} strokeWidth={1.9} /> <span className="nav-label">{say('Sign out')}</span>
         </button>
       </nav>
 
@@ -224,7 +226,7 @@ export function Shell() {
           </NavLink>
         ))}
         <button onClick={() => setMore(true)} className={onOverflowRoute || more ? 'active' : ''} aria-haspopup="dialog" data-guide="group-more">
-          <Menu size={23} strokeWidth={1.8} /> <span>{easy ? w.more : 'More'}</span>
+          <Menu size={23} strokeWidth={1.8} /> <span>{say('More')}</span>
         </button>
       </nav>
 
@@ -240,12 +242,12 @@ export function Shell() {
             if (!list.length) return null;
             return (
               <div key={g} className="stack" style={{ gap: 6 }}>
-                {g !== 'daily' && <span className="more-group-label">{GROUP_LABEL[g]}</span>}
+                {g !== 'daily' && <span className="more-group-label">{say(GROUP_LABEL[g])}</span>}
                 <ul className="list grouped">
                   {list.map((n) => (
                     <li key={n.label}>
                       <NavLink className="item" to={link(n)} onClick={() => { tab(); setMore(false); }}>
-                        <n.icon size={20} /> <span className="main-col"><span className="title">{n.label}</span></span>
+                        <n.icon size={20} /> <span className="main-col"><span className="title">{say(n.label)}</span></span>
                       </NavLink>
                     </li>
                   ))}
@@ -261,12 +263,12 @@ export function Shell() {
             </li>
             <li>
               <button className="item" onClick={() => { setMore(false); startGuide(); }}>
-                <CircleHelp size={20} /> <span className="main-col"><span className="title">How to use XS Arena</span></span>
+                <CircleHelp size={20} /> <span className="main-col"><span className="title">{say('How to use XS Arena')}</span></span>
               </button>
             </li>
             <li>
               <button className="item" onClick={() => supabase.auth.signOut()}>
-                <LogOut size={20} /> <span className="main-col"><span className="title">Sign out</span></span>
+                <LogOut size={20} /> <span className="main-col"><span className="title">{say('Sign out')}</span></span>
               </button>
             </li>
           </ul>

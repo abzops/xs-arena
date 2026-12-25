@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUp, Check, Mic, RotateCcw, Square, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
+import { useLang as useAppLang } from '../../lib/lang';
 import { useCentre } from '../../app/centre';
 import { useToast } from '../../components/ui';
 import { command } from '../../lib/commands';
@@ -47,7 +48,10 @@ function AiChat({ data }: { data: FloorState | undefined }) {
   const navigate = useNavigate();
   const [text, setText] = useState('');
   const [turns, setTurns] = useState<Turn[]>(() => loadTurns(centre.id));
-  const [lang, setLang] = useState<'en-IN' | 'ml-IN'>(() => (localStorage.getItem('xs-ai-lang') === 'ml-IN' ? 'ml-IN' : 'en-IN'));
+  // XS AI follows the app's one language (xs-standard 3b); its switch changes it for the whole app
+  const [appLang, setAppLang] = useAppLang();
+  const lang: 'en-IN' | 'ml-IN' = appLang === 'ml' ? 'ml-IN' : 'en-IN';
+  const setLang = (l: 'en-IN' | 'ml-IN') => setAppLang(l === 'ml-IN' ? 'ml' : 'en');
   const [listening, setListening] = useState(false);
   const [thinking, setThinking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -71,7 +75,6 @@ function AiChat({ data }: { data: FloorState | undefined }) {
   useEffect(() => () => rec.current?.stop(), []);
   useEffect(() => { try { sessionStorage.setItem(`${STORE}:${centre.id}`, JSON.stringify(turns.slice(-30))); } catch { /* ignore */ } }, [turns, centre.id]);
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [turns.length, thinking]);
-  useEffect(() => { try { localStorage.setItem('xs-ai-lang', lang); } catch { /* ignore */ } }, [lang]);
 
   const ctx = {
     resources: (data?.resources ?? []).filter((r) => r.status === 'active').map((r) => ({ id: r.id, name: r.name })),
