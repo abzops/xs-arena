@@ -3,8 +3,8 @@
 // decided on the server, never here.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Minus, ShieldCheck } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useEffect, useState } from 'react';
+import { useLinkValues } from '../../lib/linkOnce';
 import { useCentre } from '../../app/centre';
 import { Loading, Notice, Segmented, Sheet, useToast } from '../../components/ui';
 import { checkPayment, startPayment, type Period } from '../../lib/billingApi';
@@ -54,7 +54,6 @@ export function PlanPage() {
   const dateText = (iso: string) => dateIn(iso, lang);
   const qc = useQueryClient();
   const toast = useToast();
-  const [params, setParams] = useSearchParams();
   const [period, setPeriod] = useState<Period>(subscription?.period === 'year' ? 'year' : 'month');
   const [busy, setBusy] = useState<PlanCode | null>(null);
   const [paying, setPaying] = useState<PlanCode | null>(null);   // pay sheet open for this plan
@@ -86,17 +85,19 @@ export function PlanPage() {
     },
   });
 
-  // Back from Razorpay: ?billing=<payment id>. Ask the server (which asks Razorpay) a few times.
-  const handled = useRef(false);
+  // Back from Razorpay: ?billing=<payment id> (and Razorpay's own fields). Used once: they leave the
+  // address before the check starts, so Back or a reload never runs it again.
+  const [checkId, setCheckId] = useState<string | null>(null);
+  useLinkValues(['billing', 'razorpay_payment_id', 'razorpay_payment_link_id', 'razorpay_payment_link_reference_id',
+    'razorpay_payment_link_status', 'razorpay_signature'], (v) => { if (v.billing) setCheckId(v.billing); });
   useEffect(() => {
-    const id = params.get('billing');
-    if (!id || handled.current) return;
-    handled.current = true;
+    if (!checkId) return;
+    let live = true;
     setChecking(true);
     (async () => {
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 6 && live; i++) {
         try {
-          const r = await checkPayment(centre.id, id);
+          const r = await checkPayment(centre.id, checkId);
           if (r.status === 'paid') {
             await qc.invalidateQueries({ queryKey: ['centre'] });
             await qc.invalidateQueries({ queryKey: ['saas-payments', centre.id] });
@@ -110,12 +111,11 @@ export function PlanPage() {
           'പണം ഇതുവരെ കിട്ടിയിട്ടില്ല. അക്കൗണ്ടിൽ നിന്ന് പണം പോയിട്ടുണ്ടെങ്കിൽ കുറച്ചു മിനിറ്റിനുള്ളിൽ ഇവിടെ കാണാം — അല്ലെങ്കിൽ support@xelorsoft.com-ൽ എഴുതൂ.'));
         await new Promise((r) => setTimeout(r, 2500));
       }
-      setChecking(false);
-      params.delete('billing'); params.delete('razorpay_payment_id'); params.delete('razorpay_payment_link_id');
-      params.delete('razorpay_payment_link_reference_id'); params.delete('razorpay_payment_link_status'); params.delete('razorpay_signature');
-      setParams(params, { replace: true });
+      if (live) setChecking(false);
     })();
-  }, [params, setParams, centre.id, qc, toast, t, dateText]);
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkId]);
 
   async function choose(code: PlanCode) {
     setErr(null); setBusy(code);

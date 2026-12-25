@@ -2,7 +2,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CirclePlay } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useNavigate } from 'react-router';
+import { useLinkValues } from '../../lib/linkOnce';
 import { useCentre } from '../../app/centre';
 import { Loading, Notice, useToast } from '../../components/ui';
 import { command } from '../../lib/commands';
@@ -17,15 +18,16 @@ export function EasyStart() {
   const { centre } = useCentre();
   const w = useWords();
   const navigate = useNavigate();
-  const [params] = useSearchParams();
   const floor = useFloorState();
   const home = `/s/${centre.slug}`;
-  const preset = params.get('r');
   const [activityId, setActivityId] = useState<string | null>(null);
-  const [resourceId, setResourceId] = useState<string | null>(preset);
+  const [resourceId, setResourceId] = useState<string | null>(null);
+  const [preset, setPresetTable] = useState<string | null>(null);
+  // "What is free" → ?r=<table>: used once and gone from the address before the step opens
+  const linking = useLinkValues(['r'], (v) => { if (v.r) { setPresetTable(v.r); setResourceId(v.r); } });
   const [time, setTime] = useState<number | null | undefined>(undefined);
 
-  if (floor.isPending) return <Loading rows={5} />;
+  if (floor.isPending || linking) return <Loading rows={5} />;
   if (floor.error) return <Notice tone="bad">{errorMessage(floor.error)}</Notice>;
   const data = floor.data;
   const free = data.resources.filter((r) => r.status === 'active' && !r.session);

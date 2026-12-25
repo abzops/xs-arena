@@ -2,7 +2,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, PencilLine, Plus, RotateCw, Save, Settings2, Shapes, Sparkles, Trash2, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useBlocker, useSearchParams } from 'react-router';
+import { useBlocker } from 'react-router';
+import { useLinkValues } from '../../lib/linkOnce';
 import { useCentre } from '../../app/centre';
 import { Empty, Field, Loading, Notice, Segmented, Sheet, useToast } from '../../components/ui';
 import { errorMessage } from '../../lib/errors';
@@ -34,10 +35,13 @@ export function DesignerPage() {
   const [dirty, setDirty] = useState(false);
   const [sel, setSel] = useState<{ id: string; kind: 'resource' | 'fixture' } | null>(null);
   const [editOutline, setEditOutline] = useState(false);
-  const [params] = useSearchParams();
-  // XS AI can open the quick layout pre-filled: ?quick={"<activity id>": count}
-  const preset = (() => { try { return JSON.parse(params.get('quick') ?? 'null') as Record<string, number> | null; } catch { return null; } })();
-  const [quick, setQuick] = useState(!!preset);
+  // XS AI can open the quick layout pre-filled: ?quick={"<activity id>": count}, used once and gone from
+  // the address before it opens.
+  const [preset, setPreset] = useState<Record<string, number> | null>(null);
+  const [quick, setQuick] = useState(false);
+  const linking = useLinkValues(['quick'], (v) => {
+    try { setPreset(JSON.parse(v.quick ?? 'null') as Record<string, number> | null); setQuick(true); } catch { /* bad link: ignore */ }
+  });
   const qc = useQueryClient();
   const toast = useToast();
   const phone = useNarrow();
@@ -283,7 +287,7 @@ export function DesignerPage() {
         </Sheet>
       )}
       {phone && sheet === 'edit' && <Sheet title={selName || 'Hall settings'} onClose={() => setSheet(null)}>{inspector}</Sheet>}
-      {quick && <QuickLayout activities={activities} floor={draft.floor} preset={preset} onClose={() => setQuick(false)}
+      {quick && !linking && <QuickLayout activities={activities} floor={draft.floor} preset={preset} onClose={() => setQuick(false)}
         onApply={(resources) => { update((d) => { d.resources = [...d.resources.filter((r) => live(r.id)), ...resources]; }); setQuick(false); setSel(null); }} />}
     </div>
   );

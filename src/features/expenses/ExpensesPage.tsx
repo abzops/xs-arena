@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Camera, Plus, Repeat, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLinkOnce } from '../../lib/linkOnce';
 import { useCentre, useRefresh } from '../../app/centre';
 import { ReasonSheet } from '../../components/centre';
 import { Empty, Field, Loading, Notice, Sheet, useToast } from '../../components/ui';
@@ -17,12 +17,14 @@ import {
 /** Expenses for the current month (or any month), with category totals, monthly expenses, bill photos and void. */
 export function ExpensesPage() {
   const { centre, can } = useCentre();
-  const [params, setParams] = useSearchParams();
   const [month, setMonth] = useState(() => todayInCentre(centre.timezone).slice(0, 7));
   const [voiding, setVoiding] = useState<Expense | null>(null);
   const [rule, setRule] = useState<RecurringExpense | 'new' | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
-  const adding = params.get('new') === '1';
+  // Home → Add expense (?new=1): used once and gone from the address before the form opens, so Back
+  // never brings a closed form back (QA NO-GO in XS Gym, 25 Dec).
+  const [adding, setAdding] = useState(false);
+  const linked = useLinkOnce(['new'], () => setAdding(true));
   const refresh = useRefresh();
   const toast = useToast();
 
@@ -69,7 +71,7 @@ export function ExpensesPage() {
     <div className="stack lg">
       <div className="page-head">
         <h1>Expenses</h1>
-        <button className="btn primary" onClick={() => setParams({ new: '1' })} aria-label="Add expense"><Plus size={18} /> <span className="btn-text">Add expense</span></button>
+        <button className="btn primary" onClick={() => setAdding(true)} aria-label="Add expense"><Plus size={18} /> <span className="btn-text">Add expense</span></button>
       </div>
 
       <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -138,7 +140,7 @@ export function ExpensesPage() {
         )}
       </section>
 
-      {adding && <ExpenseSheet onClose={() => setParams({})} />}
+      {adding && !linked && <ExpenseSheet onClose={() => setAdding(false)} />}
       {rule && <RecurringSheet rule={rule === 'new' ? null : rule} onClose={() => setRule(null)} />}
       {photo && (
         <Sheet title="Bill photo" onClose={() => setPhoto(null)}>

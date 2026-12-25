@@ -2,7 +2,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, BellOff, CalendarCheck, CirclePause, CirclePlay, Clock, Gamepad2, MoveRight, Plus, QrCode, Receipt, Smartphone, Sparkles, Users, WifiOff, Wrench, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link } from 'react-router';
+import { useLinkValues } from '../../lib/linkOnce';
 import { useCentre } from '../../app/centre';
 import { ReasonSheet, WhatsAppPairButton } from '../../components/centre';
 import { ImageSendButton } from '../../components/ImageSend';
@@ -40,10 +41,12 @@ export function FloorPage() {
   const [view, setViewState] = useState<View>(() => (localStorage.getItem(VIEW_KEY) as View) || (window.innerWidth < 720 ? 'list' : 'map'));
   const setView = (v: View) => { setViewState(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* ignore */ } };
   const [floorId, setFloorId] = useState<string | null>(null);
-  const [params, setParams] = useSearchParams();
-  const [open, setOpen] = useState<string | null>(() => params.get('start'));
-  const [preset] = useState(() => { const m = Number(params.get('minutes')); return Number.isFinite(m) && m > 0 ? m : null; });
-  useEffect(() => { if (params.get('start')) setParams((p) => { p.delete('start'); p.delete('minutes'); return p; }, { replace: true }); }, [params, setParams]);
+  // XS AI's link ?start=<table>&minutes=60 is used once and leaves the address before the sheet opens.
+  const [open, setOpen] = useState<string | null>(null);
+  const [preset, setPreset] = useState<number | null>(null);
+  const linking = useLinkValues(['start', 'minutes'], (v) => {
+    const m = Number(v.minutes); setPreset(Number.isFinite(m) && m > 0 ? m : null); if (v.start) setOpen(v.start);
+  });
   const [bill, setBill] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [tabs, setTabs] = useState(false);
@@ -162,8 +165,8 @@ export function FloorPage() {
         </div>
       )}
 
-      {selected && <ResourceSheet r={selected} a={act(selected.activity_id)} data={data} snapshotAt={state.snapshotAt} preset={preset}
-        onClose={() => setOpen(null)} onBill={(tab) => { setOpen(null); setBill(tab); }} />}
+      {selected && !linking && <ResourceSheet r={selected} a={act(selected.activity_id)} data={data} snapshotAt={state.snapshotAt} preset={preset}
+        onClose={() => { setOpen(null); setPreset(null); }} onBill={(tab) => { setOpen(null); setPreset(null); setBill(tab); }} />}
       {bill && <BillSheet tabId={bill} onClose={() => setBill(null)} />}
       {waiting && <WaitlistSheet data={data} onClose={() => setWaiting(false)} />}
       {checkIn && <CheckInSheet onClose={() => setCheckIn(false)} onFound={(c) => { setCheckIn(false); setSeat(c); }} />}
