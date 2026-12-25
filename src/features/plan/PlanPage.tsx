@@ -149,13 +149,24 @@ export function PlanPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [owner, centre.id]);
 
-  async function choose(code: PlanCode) {
-    setErr(null); setBusy(code);
+  // Pay sends what the sheet showed; the server compares it with a fresh quote before it makes the
+  // link. If the dates or amount changed (a deadline passed while the sheet was open), the sheet
+  // shows the new ones and says so; nothing is charged.
+  const [changed, setChanged] = useState(false);
+  async function choose(code: PlanCode, shown: Quote) {
+    setErr(null); setChanged(false); setBusy(code);
     try {
       const ret = `${window.location.origin}/s/${centre.slug}/plan`;
-      const { url } = await startPayment(centre.id, code, period, ret);
+      const { url } = await startPayment(centre.id, code, period, ret,
+        { start: shown.start, end: shown.end, amount_paise: shown.cash, starts_at_payment: shown.starts_at_payment === true });
       window.location.assign(url);
-    } catch (e) { setErr(errorMessage(e)); setBusy(null); }
+    } catch (e) {
+      setBusy(null);
+      if (/dates or amount changed/.test(String((e as Error)?.message ?? e))) {
+        setChanged(true);
+        await qc.invalidateQueries({ queryKey: ['saas-quote', centre.id, code, period] });
+      } else setErr(errorMessage(e));
+    }
   }
 
   if (plans.isPending) return <Loading rows={5} />;
@@ -265,7 +276,7 @@ export function PlanPage() {
 
       {paying && (
         <PaySheet lang={lang} centreId={centre.id} plan={list.find((x) => x.code === paying)!} period={period} trial={trial}
-          busy={busy === paying} onPay={() => void choose(paying)} onClose={() => setPaying(null)} />
+          busy={busy === paying} changed={changed} error={err} onPay={(q) => void choose(paying, q)} onClose={() => { setPaying(null); setChanged(false); }} />
       )}
 
       {owner && !!payments.data?.length && (
@@ -285,12 +296,14 @@ export function PlanPage() {
   );
 }
 
-type Quote = { kind: 'new' | 'renewal' | 'upgrade'; start: string; end: string; list: number; credit: number; cash: number; bonus_seconds: number };
+type Quote = { kind: 'new' | 'renewal' | 'upgrade'; start: string; end: string; list: number; credit: number; cash: number; bonus_seconds: number;
+  starts_at_payment?: boolean; valid_until?: string | null };
 const whenText = (iso: string, lang: Lang) => (lang === 'ml' ? dateTimeMl(iso) : dateTimeEn(iso)) + ` ${istParts(iso).year}`;
 
 /** Before paying: the real start, end and amount (the same quote the payment uses), then the Pay button. */
-function PaySheet({ lang, centreId, plan, period, trial, busy, onPay, onClose }: {
-  lang: Lang; centreId: string; plan: Plan; period: Period; trial: boolean; busy: boolean; onPay: () => void; onClose: () => void;
+function PaySheet({ lang, centreId, plan, period, trial, busy, changed, error, onPay, onClose }: {
+  lang: Lang; centreId: string; plan: Plan; period: Period; trial: boolean; busy: boolean; changed: boolean; error: string | null;
+  onPay: (shown: Quote) => void; onClose: () => void;
 }) {
   const t = tr(lang);
   const quote = useQuery({
@@ -304,11 +317,17 @@ function PaySheet({ lang, centreId, plan, period, trial, busy, onPay, onClose }:
     <Sheet title={`${plan.name} · ${period === 'year' ? t('1 year', '1 വർഷം') : t('1 month', '1 മാസം')}`} onClose={onClose}>
       {quote.isPending && <Loading rows={3} />}
       {quote.error && <Notice tone="bad">{errorMessage(quote.error)}</Notice>}
+      {changed && <Notice tone="bad"><span data-testid="pay-changed">{t('The dates or amount changed since this page opened. Please check the new ones below.',
+        'ഈ പേജ് തുറന്ന ശേഷം തീയതിയോ തുകയോ മാറി. താഴെയുള്ള പുതിയവ നോക്കൂ.')}</span></Notice>}
+      {error && <Notice tone="bad">{error}</Notice>}
       {q && (
         <div className="stack pay-sheet" data-testid="pay-sheet">
+          {/* a start "when you pay" moves with the clock, so only its day is shown (it holds until midnight) */}
           <dl className="pay-dates">
-            <div><dt>{t('Starts', 'തുടങ്ങുന്നത്')}</dt><dd data-testid="pay-start">{whenText(q.start, lang)}</dd></div>
-            <div><dt>{t('Ends', 'തീരുന്നത്')}</dt><dd data-testid="pay-end">{whenText(q.end, lang)}</dd></div>
+            <div><dt>{t('Starts', 'തുടങ്ങുന്നത്')}</dt><dd data-testid="pay-start">{q.starts_at_payment
+              ? (Math.abs(Date.parse(q.start) - now) < 3_600_000 ? t(`Today, when you pay`, 'ഇന്ന്, പണം അടയ്ക്കുമ്പോൾ') : dateIn(q.start, lang))
+              : whenText(q.start, lang)}</dd></div>
+            <div><dt>{t('Ends', 'തീരുന്നത്')}</dt><dd data-testid="pay-end">{q.starts_at_payment ? dateIn(q.end, lang) : whenText(q.end, lang)}</dd></div>
             <div><dt>{t('You pay', 'അടയ്ക്കേണ്ടത്')}</dt><dd className="num" data-testid="pay-amount">{rupees(q.cash)}</dd></div>
           </dl>
           <ul className="pay-why muted">
@@ -321,7 +340,7 @@ function PaySheet({ lang, centreId, plan, period, trial, busy, onPay, onClose }:
               `ഉപയോഗിക്കാത്ത ${rupees(q.credit)} കൊണ്ട് ${plan.name}-ൽ ${dayWord(q.bonus_seconds * 1000, lang)} കൂടുതൽ കിട്ടും.`)}</li>}
             <li>{t('Nothing renews by itself. No GST is added.', 'തനിയെ ഒന്നും പുതുക്കില്ല. GST ചേർക്കുന്നില്ല.')}</li>
           </ul>
-          <button className="btn primary block" disabled={busy} onClick={onPay} data-testid="pay-go">
+          <button className="btn primary block" disabled={busy || quote.isFetching} onClick={() => onPay(q)} data-testid="pay-go">
             {busy ? t('Opening Razorpay…', 'Razorpay തുറക്കുന്നു…') : t(`Pay ${rupees(q.cash)} on Razorpay`, `Razorpay-യിൽ ${rupees(q.cash)} അടയ്ക്കാം`)}</button>
         </div>
       )}

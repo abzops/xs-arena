@@ -139,6 +139,39 @@ try {
     await ctx.close();
   });
 
+  await check('Pay sends what the sheet shows; changed dates stop it and the sheet shows the new ones', async () => {
+    reset();
+    const old = { kind: 'new', start: '2026-12-31T18:29:59Z', end: '2027-01-31T18:29:59Z', list: 199900, credit: 0, cash: 199900, bonus_seconds: 0, months: 1,
+      starts_at_payment: false, valid_until: '2027-01-02T18:30:00Z' };
+    const fresh = { ...old, start: '2027-01-01T18:35:00Z', end: '2027-02-01T18:35:00Z', starts_at_payment: true, valid_until: '2027-01-03T18:30:00Z' };
+    let now = old; const starts = [];
+    state.quote = () => now;
+    state.billing = (b) => {
+      if (b.action !== 'start') return { status: 'created' };
+      starts.push(b);
+      const same = b.expect_start === now.start && b.expect_end === now.end && b.expect_amount === now.cash && b.expect_starts_at_payment === now.starts_at_payment;
+      return same ? { payment_id: ID(9), url: `${base}razorpay-stand-in` } : { __status: 409, error: 'XS409: the dates or amount changed since this page opened. Please check them again.' };
+    };
+    const { ctx, page, errors } = await open();
+    await ctx.route(`${base}razorpay-stand-in`, (r) => r.fulfill({ contentType: 'text/html', body: '<h1>Razorpay stand-in</h1>' }));
+    await page.goto(plan); await page.locator('[data-testid=choose-growth]').click();
+    await page.locator('[data-testid=pay-start]').waitFor();
+    assert.match(await page.locator('[data-testid=pay-start]').innerText(), /31\sDec,\s11:59\spm/);
+    now = fresh;                                     // midnight passed while the sheet was open
+    await page.locator('[data-testid=pay-go]').click();
+    await page.locator('[data-testid=pay-changed]').waitFor();
+    assert.deepEqual([starts[0].expect_start, starts[0].expect_end, starts[0].expect_amount, starts[0].expect_starts_at_payment], [old.start, old.end, old.cash, false], 'Pay sends the dates and amount shown');
+    await page.waitForFunction(() => /2 Feb 2027/.test(document.querySelector('[data-testid=pay-end]')?.textContent ?? ''));
+    assert.equal(page.url(), plan, 'nothing charged, still on the Plan page');
+    await page.locator('[data-testid=pay-go]').click();
+    await page.waitForURL(/razorpay-stand-in/);
+    assert.equal(starts.length, 2);
+    assert.deepEqual([starts[1].expect_start, starts[1].expect_starts_at_payment], [fresh.start, true], 'the second Pay sends the new dates');
+    state.quote = null;
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
   await check('Razorpay not answering the quiet check shows no error', async () => {
     reset(); pay(ID(1)); server.down = true;
     const { ctx, page, errors } = await open();

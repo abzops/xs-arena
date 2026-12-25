@@ -181,7 +181,9 @@ declare
   v_credit int := 0; v_cash int; v_value int;
   v_start timestamptz; v_end timestamptz; v_full timestamptz; v_anchor timestamptz; v_amonths int := 0;
   v_e timestamptz; v_kind text; v_valid timestamptz; v_had interval;
-  v_rank_new int; v_rank_old int;
+  v_rank_new int; v_rank_old int; v_atpay boolean := false;
+  -- end of this India day: a start "when you pay" keeps its day on the pay sheet until midnight
+  v_day_end timestamptz := (((p_at at time zone 'Asia/Kolkata')::date + 1)::timestamp at time zone 'Asia/Kolkata');
 begin
   select * into s from centre_subscriptions where centre_id = p_centre;
   select * into pl from plans where code = p_plan;
@@ -207,19 +209,20 @@ begin
     v_anchor := v_start;
     v_full := _add_months_ist(v_start, v_months);
     v_end := v_start + (v_full - v_start) * (v_value::float8 / v_list);
-    v_valid := case when v_u > p_at then v_u end;
+    v_atpay := not (v_u > p_at);
+    v_valid := case when v_u > p_at then v_u else v_day_end end;
   else
     v_cash := coalesce(p_cash, v_list);
     v_value := v_cash;
     v_e := nullif(_access_end(p_centre), 'infinity');
     if v_e is null then
-      v_start := p_at;
+      v_start := p_at; v_atpay := true; v_valid := v_day_end;
     elsif p_at < _extra_until(v_e) then
       v_start := v_e; v_valid := _extra_until(v_e);              -- early, or within the extra days
     else
       -- view-only already: from the payment time less the extra days already used
       v_had := least(make_interval(days => _extra_days()), _extra_until(v_e) - v_e);
-      v_start := p_at - v_had;
+      v_start := p_at - v_had; v_atpay := true; v_valid := v_day_end;
     end if;
     select * into v_last from saas_periods x where x.centre_id = p_centre and x.status = 'active' order by x.ends_at desc limit 1;
     v_kind := 'new';
@@ -240,7 +243,7 @@ begin
   return jsonb_build_object('kind', v_kind, 'start', v_start, 'end', v_end, 'list', v_list, 'credit', v_credit,
     'cash', v_cash, 'value', v_value, 'months', v_months,
     'credit_from', case when v_up then to_jsonb(v_ahead) else '[]'::jsonb end,
-    'anchor_at', v_anchor, 'anchor_months', v_amonths, 'valid_until', v_valid,
+    'anchor_at', v_anchor, 'anchor_months', v_amonths, 'valid_until', v_valid, 'starts_at_payment', v_atpay,
     'bonus_seconds', case when v_value > v_list then greatest(0, floor(extract(epoch from (v_end - _add_months_ist(v_start, v_months)))))::int else 0 end);
 end $$;
 revoke all on function public._plan_quote(uuid, text, text, timestamptz, int) from public, anon, authenticated;
@@ -308,7 +311,8 @@ grant execute on function public.quote_saas_payment(uuid, text, text) to authent
 drop function public.apply_saas_payment(text, text, int);
 create function public.apply_saas_payment(p_link_id text, p_payment_id text, p_amount_paise int, p_paid_at timestamptz default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare p saas_payments; s centre_subscriptions; q jsonb; v_at timestamptz; v_id uuid; x saas_periods; v_out int; v_test boolean;
+declare p saas_payments; s centre_subscriptions; q jsonb; v_at timestamptz; v_eff timestamptz; v_valid timestamptz;
+  v_id uuid; x saas_periods; v_out int; v_test boolean;
 begin
   select * into p from saas_payments where link_id = p_link_id for update;
   if not found then raise exception 'XS404: payment not found' using errcode = 'P0001'; end if;
@@ -324,7 +328,12 @@ begin
   end if;
   v_at := case when p_paid_at is null or p_paid_at > now() + interval '5 minutes' or p_paid_at < p.created_at - interval '1 minute'
                then now() else p_paid_at end;
-  q := _plan_quote(p.centre_id, p.plan, p.period, v_at, p.amount_paise);
+  -- The pay sheet's dates hold until quote.valid_until (end of the extra days, end of the trial, or
+  -- midnight for a start "when you pay"). Razorpay keeps a link open at least 15 minutes, so a link
+  -- made just before that time can be paid just after it: such a payment gets the dates shown.
+  v_valid := (p.quote->>'valid_until')::timestamptz;
+  v_eff := case when v_valid is not null and p.created_at < v_valid and v_at >= v_valid then v_valid - interval '1 millisecond' else v_at end;
+  q := _plan_quote(p.centre_id, p.plan, p.period, v_eff, p.amount_paise);
 
   insert into saas_periods(centre_id, payment_id, plan, period, months, starts_at, ends_at, list_paise, cash_paise, credit_in_paise, anchor_at, anchor_months)
   values (p.centre_id, p.id, p.plan, p.period, (q->>'months')::int, (q->>'start')::timestamptz, (q->>'end')::timestamptz,

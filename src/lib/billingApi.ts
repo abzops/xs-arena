@@ -15,9 +15,11 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
   return data as T;
 }
 
-/** Makes a Razorpay payment link for the plan and returns where to send the owner. */
-export const startPayment = (centreId: string, plan: PlanCode, period: Period, returnUrl: string) =>
-  call<{ payment_id: string; url: string }>({ action: 'start', centre_id: centreId, plan, period, return_url: returnUrl });
+/** Makes a Razorpay payment link. What the pay sheet showed goes along: the server makes the link only if a fresh quote still says the same. */
+export type Shown = { start: string; end: string; amount_paise: number; starts_at_payment: boolean };
+export const startPayment = (centreId: string, plan: PlanCode, period: Period, returnUrl: string, shown: Shown) =>
+  call<{ payment_id: string; url: string }>({ action: 'start', centre_id: centreId, plan, period, return_url: returnUrl,
+    expect_start: shown.start, expect_end: shown.end, expect_amount: shown.amount_paise, expect_starts_at_payment: shown.starts_at_payment });
 
 /** After Razorpay sends the owner back: asks Razorpay whether it's paid and applies it. */
 export const checkPayment = (centreId: string, paymentId: string) =>

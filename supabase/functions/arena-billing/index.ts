@@ -88,8 +88,41 @@ function safeReturnUrl(raw: unknown): URL {
 type Prepared = {
   centre_id: string; centre_name: string; centre_phone: string | null; slug: string; user_id: string; email: string | null;
   plan: string; plan_name: string; period: 'month' | 'year'; months: number; amount_paise: number; billing_test: boolean;
-  quote: { start: string; end: string; kind: string; credit: number; cash: number; valid_until: string | null };
+  quote: { start: string; end: string; kind: string; credit: number; cash: number; value?: number; valid_until: string | null; starts_at_payment?: boolean };
 };
+
+/** Largest upgrade-credit change between the pay sheet and the link (the credit shrinks every second). */
+const MAX_CREDIT_DRIFT_PAISE = 100;
+/** The India calendar day of a time, e.g. 2027-01-31. */
+const istDay = (iso: unknown) => new Date(Date.parse(String(iso)) + 5.5 * 3600_000).toISOString().slice(0, 10);
+const CHANGED = 'XS409: the dates or amount changed since this page opened. Please check them again.';
+
+/**
+ * What the owner saw on the pay sheet must be what the link charges and the payment applies.
+ * A fixed start (after the trial or the current plan, or within the extra days) must match to the
+ * second, and the end too. A start "when you pay" must still be one, on the same India day for start
+ * and end. The amount must match, except an upgrade starting when you pay: its credit shrinks every
+ * second, so up to Rs 1 is allowed and the owner is charged exactly what he saw (the stored quote
+ * keeps cash + credit, so it matches the money charged). Exported for the contract test.
+ */
+export function holdShown(p: Pick<Prepared, 'amount_paise' | 'quote'>, b: Record<string, unknown>) {
+  const shown = b.expect_start !== undefined || b.expect_end !== undefined || b.expect_amount !== undefined || b.expect_starts_at_payment !== undefined;
+  if (!shown) return;   // the old app (before this release) shows no dates
+  const q = p.quote, atPay = q.starts_at_payment === true, expectAtPay = b.expect_starts_at_payment === true;
+  const sameTime = (a: unknown, c: unknown) => a != null && Date.parse(String(a)) === Date.parse(String(c));
+  const datesOk = atPay
+    ? expectAtPay && istDay(b.expect_start) === istDay(q.start) && istDay(b.expect_end) === istDay(q.end)
+    : !expectAtPay && sameTime(b.expect_start, q.start) && sameTime(b.expect_end, q.end);
+  const expect = Number(b.expect_amount);
+  const drift = expect - p.amount_paise;
+  const amountOk = Number.isInteger(expect) && (drift === 0 || (q.kind === 'upgrade' && atPay && Math.abs(drift) <= MAX_CREDIT_DRIFT_PAISE));
+  if (!datesOk || !amountOk) throw new ApiError(CHANGED, 409);
+  if (drift !== 0) {   // charge what the page showed; the stored quote says the same
+    p.amount_paise = expect;
+    q.cash = expect;
+    q.credit = q.credit - drift;
+  }
+}
 
 // Test keys must never be used to "pay" for a real centre (only Xelorsoft test centres).
 const NOT_OPEN = 'XS503: online payment is not open yet. Please contact Xelorsoft at support@xelorsoft.com.';
@@ -105,6 +138,7 @@ async function start(b: Record<string, unknown>, token: string) {
     method: 'POST', token, body: JSON.stringify({ p_centre: centre, p_plan: String(b.plan ?? ''), p_period: String(b.period ?? '') }),
   }) as Prepared;
   if (mode !== 'live' && !p.billing_test) throw new ApiError(NOT_OPEN, 503);
+  holdShown(p, b);
 
   // 2. Record the attempt.
   const [row] = await rest('/rest/v1/saas_payments', {

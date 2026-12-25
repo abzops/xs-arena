@@ -91,6 +91,7 @@ export function body(url, method = 'GET', post = null) {
   if (rpc === 'floor_state') return floorState();
   if (rpc === 'dashboard_summary') return summary();
   if (rpc === 'plan_usage') return { resources: 6, staff: 1, ai_used: 12 };
+  if (rpc === 'quote_saas_payment' && state.quote) return state.quote(JSON.parse(post || '{}'));
   if (rpc === 'quote_saas_payment') {
     const a = JSON.parse(post || '{}'), pl = plans.find((x) => x.code === a.p_plan) ?? plans[2], year = a.p_period === 'year';
     const price = year ? pl.price_year_paise : pl.price_month_paise, start = state.subscription.trial_ends_at;

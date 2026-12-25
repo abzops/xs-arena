@@ -101,6 +101,55 @@ await run('arena-billing', { RAZORPAY_KEY_ID: 'rzp_test_X', RAZORPAY_KEY_SECRET:
   ok('test keys: Xelorsoft test centre allowed', r2.status === 200, r2.body);
 });
 
+// ---- what the pay sheet showed must be what is charged (fault 1, QA b2aa2a7) ----
+await run('arena-billing', LIVE, async () => {
+  const base = { ...prepared, billing_test: false };
+  const fixed = { start: '2027-01-01T00:00:00Z', end: '2027-02-01T00:00:00Z', kind: 'new', credit: 0, cash: 199900, value: 199900, valid_until: VALID, starts_at_payment: false };
+  const shown = (q: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    ({ ...START, plan: 'growth', period: 'month', expect_start: q.start, expect_end: q.end, expect_amount: q.cash, expect_starts_at_payment: q.starts_at_payment, ...extra });
+  const attempt = async (fresh: Record<string, unknown>, body: Record<string, unknown>) => {
+    prepared = { ...base, plan: 'growth', period: 'month', months: 1, amount_paise: fresh.cash, quote: { ...fresh } };
+    const links = rzp.filter((c) => c.path === '/v1/payment_links').length, rows = db.filter((c) => c.path === '/rest/v1/saas_payments' && c.method === 'POST').length;
+    const r = await call(body);
+    const made = rzp.filter((c) => c.path === '/v1/payment_links').length > links;
+    const rowMade = db.filter((c) => c.path === '/rest/v1/saas_payments' && c.method === 'POST').length > rows;
+    return { ...r, made, rowMade, link: rzp.filter((c) => c.path === '/v1/payment_links').pop()!, row: db.filter((c) => c.path === '/rest/v1/saas_payments' && c.method === 'POST').pop()! };
+  };
+  let r = await attempt(fixed, shown(fixed));
+  ok('shown = fresh: link made for the amount shown', r.status === 200 && r.made && r.link.body.amount === 199900, r.body);
+  // QA's case: sheet opened 2 Jan 23:55 (start 31 Dec, within the extra days), Pay at 00:05 → start now "when you pay"
+  const later = { ...fixed, start: '2027-01-01T18:35:00Z', end: '2027-02-01T18:35:00Z', valid_until: '2027-01-03T18:30:00Z', starts_at_payment: true };
+  r = await attempt(later, shown({ ...fixed, start: '2026-12-31T18:29:59Z', end: '2027-01-31T18:29:59Z' }));
+  ok('dates changed since the sheet opened: stopped, no row, no link', r.status === 409 && /dates or amount changed/.test(r.body.error) && !r.made && !r.rowMade, r.body);
+  r = await attempt(fixed, shown({ ...fixed, start: '2027-01-01T00:00:01Z' }));
+  ok('fixed start differs by 1 second: stopped', r.status === 409 && !r.made, r.body);
+  r = await attempt(fixed, shown({ ...fixed, end: '2027-02-01T00:00:01Z' }));
+  ok('end differs: stopped', r.status === 409 && !r.made, r.body);
+  r = await attempt(fixed, shown({ ...fixed, cash: 199800 }));
+  ok('amount differs (not an upgrade): stopped', r.status === 409 && !r.made, r.body);
+  const atPay = { ...fixed, start: '2027-01-05T10:00:00Z', end: '2027-02-05T10:00:00Z', starts_at_payment: true };
+  r = await attempt(atPay, shown({ ...atPay, start: '2027-01-05T09:50:00Z', end: '2027-02-05T09:50:00Z' }));
+  ok('start when you pay, same India day: allowed', r.status === 200 && r.made, r.body);
+  r = await attempt(atPay, shown({ ...atPay, start: '2027-01-04T18:00:00Z', end: '2027-02-04T18:00:00Z' }));
+  ok('start when you pay, but the India day changed (midnight): stopped', r.status === 409 && !r.made, r.body);
+  r = await attempt(atPay, shown(fixed));
+  ok('fixed start shown, now "when you pay": stopped', r.status === 409 && !r.made, r.body);
+  // upgrade starting now: the credit shrank by 36 paise while the sheet was open (₹2,241.26 shown, ₹2,241.62 fresh)
+  const up = { start: '2027-01-05T10:00:00Z', end: '2027-02-05T10:00:00Z', kind: 'upgrade', credit: 25738, cash: 224162, value: 249900, valid_until: '2027-01-05T18:30:00Z', starts_at_payment: true };
+  r = await attempt(up, shown({ ...up, cash: 224126 }));
+  ok('upgrade: within Rs 1, charged exactly the amount shown', r.status === 200 && r.link.body.amount === 224126 && r.row.body.amount_paise === 224126, { link: r.link.body.amount, row: r.row.body.amount_paise });
+  const sq = r.row.body.quote as { cash: number; credit: number };
+  ok('upgrade: the stored quote matches the money charged (cash = amount, cash + credit unchanged)', sq.cash === 224126 && sq.cash + sq.credit === 249900, sq);
+  r = await attempt(up, shown({ ...up, cash: 224061 }));
+  ok('upgrade: more than Rs 1 apart: stopped', r.status === 409 && !r.made, r.body);
+  r = await attempt({ ...up, starts_at_payment: false, start: '2027-01-31T18:29:59Z', end: '2027-02-28T18:29:59Z' },
+    shown({ ...up, starts_at_payment: false, start: '2027-01-31T18:29:59Z', end: '2027-02-28T18:29:59Z', cash: 224161 }));
+  ok('upgrade waiting for the trial end (fixed credit): any difference stops', r.status === 409 && !r.made, r.body);
+  r = await attempt(fixed, { ...START, plan: 'growth', period: 'month' });
+  ok('the old app (no dates shown) still works', r.status === 200 && r.made, r.body);
+  prepared = base;
+});
+
 await run('arena-billing', {}, async () => {
   const r = await call(START);
   ok('no keys yet: clear message', r.status === 503 && /not set up/.test(r.body.error), r.body);

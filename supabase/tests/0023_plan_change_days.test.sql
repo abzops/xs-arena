@@ -257,6 +257,74 @@ begin
   perform pg_temp.rules(c, 'year');
 end $$;
 
+-- ================================================================ shown before paying = applied (QA b2aa2a7 fault 1)
+-- The quote says whether its start is fixed or "when you pay", and until when its dates hold.
+do $$
+declare c uuid; q jsonb; v_midnight timestamptz := ((((now() at time zone 'Asia/Kolkata')::date + 1)::timestamp) at time zone 'Asia/Kolkata');
+begin
+  c := pg_temp.centre('Shown Early', 'pro', 'trialing', null, now() + interval '3 days');
+  q := pg_temp.quote(c, 'starter', 'month');
+  perform pg_temp.eq('early: fixed start', (q->>'starts_at_payment')::boolean, false);
+  perform pg_temp.eq('early: holds until the extra days end', (q->>'valid_until')::timestamptz, _extra_until(now() + interval '3 days'));
+  c := pg_temp.centre('Shown Extra', 'pro', 'trialing', null, now() - interval '1 day');
+  q := pg_temp.quote(c, 'starter', 'month');
+  perform pg_temp.eq('in the extra days: fixed start', (q->>'starts_at_payment')::boolean, false);
+  c := pg_temp.centre('Shown Late', 'pro', 'trialing', null, now() - interval '10 days');
+  q := pg_temp.quote(c, 'starter', 'month');
+  perform pg_temp.eq('view only: start when you pay', (q->>'starts_at_payment')::boolean, true);
+  perform pg_temp.eq('view only: holds until midnight India time', (q->>'valid_until')::timestamptz, v_midnight);
+  perform pg_temp.pay(c, 'starter', 'month', 'pl_shown_late');
+  q := pg_temp.quote(c, 'growth', 'month');
+  perform pg_temp.eq('upgrade now: start when you pay', (q->>'starts_at_payment')::boolean, true);
+  perform pg_temp.eq('upgrade now: holds until midnight', (q->>'valid_until')::timestamptz, v_midnight);
+  c := pg_temp.centre('Shown Trial Up', 'pro', 'trialing', null, now() + interval '5 days');
+  perform pg_temp.pay(c, 'starter', 'month', 'pl_shown_t1');
+  q := pg_temp.quote(c, 'growth', 'month');
+  perform pg_temp.eq('upgrade after the trial: fixed start', (q->>'starts_at_payment')::boolean, false);
+end $$;
+-- QA's case: pay sheet in the last extra minutes (start = trial end), link made at 23:55, paid at
+-- 00:05 (Razorpay keeps a link open at least 15 minutes). He gets the dates he was shown, not
+-- "payment time less 2 days".
+do $$
+declare c uuid; q jsonb; r jsonb;
+  v_until timestamptz := ((((now() at time zone 'Asia/Kolkata')::date)::timestamp) at time zone 'Asia/Kolkata');   -- last midnight
+  e timestamptz := v_until - interval '2 days' - interval '1 second';                                          -- trial end, 2 days 1 s before it
+begin
+  if now() < v_until + interval '6 minutes' then v_until := v_until - interval '1 day'; e := e - interval '1 day'; end if;
+  c := pg_temp.centre('Shown Midnight', 'pro', 'trialing', null, e);
+  perform pg_temp.eq('valid until that midnight', _extra_until(e), v_until);
+  q := _plan_quote(c, 'starter', 'month', v_until - interval '5 minutes');
+  perform pg_temp.eq('sheet: starts at the trial end', (q->>'start')::timestamptz, e);
+  insert into saas_payments(centre_id, plan, period, months, amount_paise, mode, link_id, created_by, quote, created_at)
+  values (c, 'starter', 'month', 1, (q->>'cash')::int, 'live', 'pl_midnight', (select user_id from owners where centre_id = c), q, v_until - interval '5 minutes');
+  r := apply_saas_payment('pl_midnight', 'pay_midnight', (q->>'cash')::int, v_until + interval '5 minutes');
+  perform pg_temp.eq('applied start = shown start', (r->>'starts_at')::timestamptz, (q->>'start')::timestamptz);
+  perform pg_temp.eq('applied end = shown end', (r->>'ends_at')::timestamptz, (q->>'end')::timestamptz);
+  perform pg_temp.eq('Razorpay''s payment time is still recorded', (select paid_at from saas_payments where link_id = 'pl_midnight'), v_until + interval '5 minutes');
+  perform pg_temp.rules(c, 'midnight');
+  -- a link made after the dates stopped holding gets the new rule (the server refuses an old sheet)
+  c := pg_temp.centre('Shown After Midnight', 'pro', 'trialing', null, e);
+  q := _plan_quote(c, 'starter', 'month', v_until + interval '1 minute');
+  perform pg_temp.eq('after midnight: start when you pay', (q->>'starts_at_payment')::boolean, true);
+  perform pg_temp.eq('after midnight: payment time less 2 days', (q->>'start')::timestamptz, v_until + interval '1 minute' - interval '2 days');
+end $$;
+-- A start "when you pay", link made 23:55, paid 00:05: the start keeps the India day shown.
+do $$
+declare c uuid; q jsonb; r jsonb;
+  v_mid timestamptz := ((((now() at time zone 'Asia/Kolkata')::date)::timestamp) at time zone 'Asia/Kolkata');
+  day_of text := 'YYYY-MM-DD';
+begin
+  if now() < v_mid + interval '6 minutes' then v_mid := v_mid - interval '1 day'; end if;
+  c := pg_temp.centre('Shown Day', 'pro', 'trialing', null, v_mid - interval '20 days');
+  q := _plan_quote(c, 'starter', 'month', v_mid - interval '5 minutes');
+  insert into saas_payments(centre_id, plan, period, months, amount_paise, mode, link_id, created_by, quote, created_at)
+  values (c, 'starter', 'month', 1, (q->>'cash')::int, 'live', 'pl_day', (select user_id from owners where centre_id = c), q, v_mid - interval '5 minutes');
+  r := apply_saas_payment('pl_day', 'pay_day', (q->>'cash')::int, v_mid + interval '5 minutes');
+  perform pg_temp.eq('start keeps its India day', to_char((r->>'starts_at')::timestamptz at time zone 'Asia/Kolkata', day_of), to_char((q->>'start')::timestamptz at time zone 'Asia/Kolkata', day_of));
+  perform pg_temp.eq('end keeps its India day', to_char((r->>'ends_at')::timestamptz at time zone 'Asia/Kolkata', day_of), to_char((q->>'end')::timestamptz at time zone 'Asia/Kolkata', day_of));
+  perform pg_temp.rules(c, 'day');
+end $$;
+
 -- ================================================================ upgrades (QA G4 fault 2, test_periods QA 1)
 -- Upgrade while a paid month runs: starts now, the unused Starter value comes off the price.
 do $$
