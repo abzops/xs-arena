@@ -147,6 +147,7 @@ try {
       const cut = await page.evaluate(() => [...document.querySelectorAll('.item .title')].filter((el) => {
         const c = getComputedStyle(el); return c.textOverflow === 'ellipsis' || el.scrollHeight > el.clientHeight + 2 || el.scrollWidth > el.clientWidth + 1; }).map((el) => el.textContent));
       assert.deepEqual(cut, []);
+      assert.deepEqual(await brokenWords(page, '.item .title'), [], 'a name broken inside a word');
       await ctx.close();
     });
   }
