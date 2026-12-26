@@ -39,6 +39,24 @@ for (const [size, w, h] of [['phone', 360, 740], ['tablet', 820, 1180], ['laptop
   };
   await run('landing', base, false);
   for (let step = 1; step <= 6; step++) await run(`step-${step}`, `${base}s/${centre.slug}/welcome?step=${step}`, true);
+  // the logo square keeps its shape and a long centre name stays in its box (QA 3b1e63d)
+  const saved = centre.name;
+  for (const name of ['G7', 'Galaxy Gaming Arena', 'Cue and Console Gaming Lounge Kozhikode', 'Thiruvananthapuram Snookerparlour']) {
+    centre.name = name;
+    for (const [where, path] of [['step-1', 'welcome?step=1'], ['settings', 'settings']]) await run(`${where}-logo-${name.length}`, `${base}s/${centre.slug}/${path}`, true, async (page) => {
+      await page.locator('.profile-logo').waitFor({ timeout: 8000 });
+      const bad = await page.evaluate(() => {
+        const q = (x) => document.querySelector(x).getBoundingClientRect(), logo = q('.profile-logo'), name = q('.profile-name'), box = q('.profile-preview');
+        return [Math.abs(logo.width - 72) > 0.5 || Math.abs(logo.height - 72) > 0.5 ? `logo ${Math.round(logo.width)} x ${Math.round(logo.height)}` : '',
+          (() => { const t = document.querySelector('.profile-name').firstChild, r = document.createRange(); let i = 0; const cut = [];
+            for (const word of t.data.split(' ')) { r.setStart(t, i); r.setEnd(t, i + word.length); if (new Set([...r.getClientRects()].map((c) => Math.round(c.top))).size > 1) cut.push(word); i += word.length + 1; } return cut.length ? `broken word: ${cut}` : ''; })(),
+          name.right > box.right - 8 || name.top < box.top + 4 ? 'name leaves its box' : ''].filter(Boolean).join(', ');
+      });
+      if (bad) { failed++; console.log(`FAIL ${size} ${text} ${where}, "${name}": ${bad}`); }
+      if (out) await page.locator('.profile-preview').screenshot({ path: `${out}/logo-${where}-${name.length}-${size}-${text.replace('%', '')}.png` });
+    });
+  }
+  centre.name = saved;
   await run('step-2-nothing', `${base}s/${centre.slug}/welcome?step=2`, true, async (page) => {
     for (let k = 0; k < 60 && await page.locator('.setup-item.on').count(); k++) await page.locator('.setup-item.on button[aria-label^="Fewer"]').first().click();
     await page.getByText('Pick what you have').waitFor({ timeout: 5000 });
