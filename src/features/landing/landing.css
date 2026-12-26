@@ -33,6 +33,12 @@ html:has(.lp) { scroll-behavior: smooth; }
 @media (max-width: 719px) { .show-phone { display: inline; } }
 @media (max-width: 419px) { .lp-cta-full { display: none; } .lp-cta-short { display: inline; } .lp-nav-in { gap: 10px; } .lp-mark { font-size: 1.1875rem; } }
 .lp-ai-pill-text { line-height: 1.35; }
+/* phone with large text: the button at the top right was cut by the edge (QA 8875276) */
+@media (max-width: 640px) {
+  .lp-nav-actions .btn, .lp-nav-actions .lp-signin { font-size: min(var(--t-sm), 16px); }
+  .lp-nav-actions .btn { padding-inline: 12px; }
+  .lp-nav-actions .lp-signin { padding-inline: 4px; }
+}
 
 /* ---------- Nav ---------- */
 .lp-nav { position: fixed; inset: 0 0 auto; z-index: 40; padding-top: env(safe-area-inset-top); color: var(--porcelain);

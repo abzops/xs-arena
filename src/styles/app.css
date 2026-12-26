@@ -698,9 +698,12 @@ body:has(.overlay) .toasts { top: calc(12px + env(safe-area-inset-top)); bottom:
 .setup-item .stepper .num { min-width: 22px; text-align: center; font-size: var(--t-md); }
 .setup-price { gap: 6px; align-items: center; font-size: var(--t-sm); }
 .setup-price .input { width: 88px; padding-block: 6px; }
-.setup-nav { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.setup-nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: center; }
+/* long button words wrap instead of running out of the card on a phone (QA 8875276) */
+.setup .btn:not(.icon-btn) { white-space: normal; line-height: 1.25; max-width: 100%; min-width: 0; padding-block: 8px; }
+@media (max-width: 640px) { .setup-nav .btn { padding-inline: 14px; } }
 .setup-floor { border-radius: 12px; overflow: hidden; background: var(--paper-2); max-height: 60vh; }
 .setup-link { padding: 8px 12px; border-radius: 10px; background: var(--paper-2); font-size: var(--t-sm); word-break: break-all; }
-.setup-final { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.setup-final { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px; }
 .setup-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; margin-bottom: 16px;
   border-radius: 12px; background: #FEF3C7; color: #78350F; font-weight: 600; }
