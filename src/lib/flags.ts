@@ -14,6 +14,6 @@ export const DEMO_MAILTO = `mailto:${DEMO_EMAIL}?subject=XS%20Arena%20demo`;
 /** The main call to action on the landing page. */
 export function primaryCta(open: boolean, long = false): { label: string; href: string; external: boolean } {
   return open
-    ? { label: long ? 'Start 14-day free trial' : 'Start free trial', href: '/login?mode=signup', external: false }
+    ? { label: long ? 'Start 30-day free trial' : 'Start free trial', href: '/login?mode=signup', external: false }
     : { label: 'Get a demo', href: DEMO_MAILTO, external: true };
 }

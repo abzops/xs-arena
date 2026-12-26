@@ -154,7 +154,7 @@ export function LandingPage() {
         <div className="lp-wrap">
           <div className="cta-in">
             <h2>Try it on this weekend’s rush.</h2>
-            <p>{SIGNUP_OPEN ? '14 days, every feature, your own centre.' : 'See it on your own floor. We set it up with you.'}</p>
+            <p>{SIGNUP_OPEN ? '30 days, every feature, your own centre.' : 'See it on your own floor. We set it up with you.'}</p>
             <div className="row">
               <Cta className="btn primary on-dark lg" />
               <Link className="btn on-dark lg" to="/login">Sign in</Link>

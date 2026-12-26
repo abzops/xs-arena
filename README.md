@@ -28,7 +28,7 @@ PGHOST=localhost PGUSER=postgres scripts/db-test.sh
 All money and session writes go through permission-checked database functions (`save_customer`, `record_expense`, `save_staff`, …).
 Every table has row level security; centres are fully isolated from each other.
 Roles (owner, manager, front desk) map to permissions in `role_permissions`.
-Plans (Starter / Growth / Pro) map to features in `plan_features`; `has_feature()` / `require_feature()` gate them. New centres start on a 14-day Pro trial.
+Plans (Starter / Growth / Pro) map to features in `plan_features`; `has_feature()` / `require_feature()` gate them. New centres start on a 30-day Pro trial.
 
 ## Rules
 

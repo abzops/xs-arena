@@ -172,7 +172,7 @@ export function LoginPage() {
   }
 
   const title = mode === 'signin' ? 'Sign in to XS Arena' : mode === 'signup' ? (SIGNUP_OPEN ? 'Create your account' : 'New to XS Arena?') : 'Reset password';
-  const sub = mode === 'signin' ? 'Welcome back.' : mode === 'signup' ? (SIGNUP_OPEN ? '14 days free. Every feature.' : 'Coming soon for new centres.') : 'We’ll email you a link.';
+  const sub = mode === 'signin' ? 'Welcome back.' : mode === 'signup' ? (SIGNUP_OPEN ? '30 days free. Every feature.' : 'Coming soon for new centres.') : 'We’ll email you a link.';
   const action = mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Create account' : 'Send link';
   const ready = !!email && (mode === 'reset' || !!password) && (mode !== 'signup' || !!name.trim());
 
@@ -305,7 +305,7 @@ function SetupCentreForm() {
   });
   return (
     <AuthLayout back={false}>
-      <div className="ios-titles"><h1>Set up your centre</h1><p className="muted">Your 14-day trial starts now. Next, a few quick steps set up your tables, consoles and prices.</p></div>
+      <div className="ios-titles"><h1>Set up your centre</h1><p className="muted">Your 30-day trial starts now. Next, a few quick steps set up your tables, consoles and prices.</p></div>
       <form className="ios-form" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
         <div className="group">
           <Row label="Centre name" value={name} onChange={setName} autoComplete="organization" />

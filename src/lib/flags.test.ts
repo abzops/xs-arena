@@ -22,7 +22,7 @@ describe('primaryCta', () => {
   });
   it('offers the trial when sign-up is open', () => {
     expect(primaryCta(true)).toEqual({ label: 'Start free trial', href: '/login?mode=signup', external: false });
-    expect(primaryCta(true, true).label).toBe('Start 14-day free trial');
+    expect(primaryCta(true, true).label).toBe('Start 30-day free trial');
   });
   it('mail subject is "XS Arena demo"', () => {
     expect(decodeURIComponent(new URL(DEMO_MAILTO).searchParams.get('subject') ?? '')).toBe('XS Arena demo');
