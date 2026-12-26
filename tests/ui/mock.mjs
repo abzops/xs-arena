@@ -138,6 +138,8 @@ export async function mockApi(ctx, { lang = 'en', view = 'full' } = {}) {
   await ctx.addInitScript(([key, value, l, v]) => {
     localStorage.setItem(key, value); localStorage.setItem('xs-lang', l); localStorage.setItem('xs-view', v);
   }, [`sb-${REF}-auth-token`, JSON.stringify(session), lang, view]);
+  // live updates go over a web socket, which ctx.route does not catch: keep them on this machine too
+  await ctx.routeWebSocket(new RegExp(`^wss://${REF}\\.supabase\\.co/`), () => {});
   await ctx.route(`https://${REF}.supabase.co/**`, (route) => {
     const req = route.request();
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });

@@ -663,13 +663,14 @@ body:has(.overlay) .toasts { top: calc(12px + env(safe-area-inset-top)); bottom:
 .book-summary .muted { font-size: var(--t-sm); }
 
 /* Settings: centre profile + own UPI QR */
-.profile-preview { position: relative; height: 150px; border-radius: 14px; background: var(--paper-2) center / cover no-repeat;
+.profile-preview { position: relative; min-height: 150px; border-radius: 14px; background: var(--paper-2) center / cover no-repeat;
   display: flex; align-items: flex-end; gap: 12px; padding: 12px; overflow: hidden; }
-.profile-preview::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 40%, rgb(0 0 0 / 45%)); pointer-events: none; }
-.profile-logo { position: relative; z-index: 1; width: 72px; height: 72px; border-radius: 18px; background: #fff; display: grid; place-items: center;
+.profile-preview::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgb(0 0 0 / 48%), rgb(0 0 0 / 62%)); pointer-events: none; }  /* a long name fills the box: every line of it must be readable */
+.profile-logo { position: relative; z-index: 1; flex: none; width: 72px; height: 72px; border-radius: 18px; background: #fff; display: grid; place-items: center;
   overflow: hidden; box-shadow: 0 2px 8px rgb(0 0 0 / 18%); font-weight: 800; color: #141416; }
 .profile-logo img { width: 100%; height: 100%; object-fit: contain; padding: 4px; }
-.profile-name { position: relative; z-index: 1; color: #fff; font-size: var(--t-lg); text-shadow: 0 1px 3px rgb(0 0 0 / 40%); }
+.profile-name { position: relative; z-index: 1; min-width: 0; overflow-wrap: anywhere; color: #fff; font-size: min(var(--t-lg), 22px); line-height: 1.2; text-shadow: 0 1px 3px rgb(0 0 0 / 40%); }
+@media (max-width: 640px) { .profile-name { font-size: min(var(--t-lg), 17px); } }  /* "Thiruvananthapuram" stays one word on a 360 px phone */
 .upi-own-qr { width: 120px; height: 120px; border-radius: 12px; border: 1px solid var(--hair, #e6e6e1); background: #fff; display: grid; place-items: center; overflow: hidden; flex: none; }
 .upi-own-qr img { width: 100%; height: 100%; object-fit: contain; }
 .upi-own-img { display: block; max-width: min(280px, 70vw); max-height: 300px; width: auto; height: auto; object-fit: contain; border-radius: 10px; background: #fff; }
@@ -698,9 +699,12 @@ body:has(.overlay) .toasts { top: calc(12px + env(safe-area-inset-top)); bottom:
 .setup-item .stepper .num { min-width: 22px; text-align: center; font-size: var(--t-md); }
 .setup-price { gap: 6px; align-items: center; font-size: var(--t-sm); }
 .setup-price .input { width: 88px; padding-block: 6px; }
-.setup-nav { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.setup-nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: center; }
+/* long button words wrap instead of running out of the card on a phone (QA 8875276) */
+.setup .btn:not(.icon-btn) { white-space: normal; line-height: 1.25; max-width: 100%; min-width: 0; padding-block: 8px; }
+@media (max-width: 640px) { .setup-nav .btn { padding-inline: 14px; } }
 .setup-floor { border-radius: 12px; overflow: hidden; background: var(--paper-2); max-height: 60vh; }
 .setup-link { padding: 8px 12px; border-radius: 10px; background: var(--paper-2); font-size: var(--t-sm); word-break: break-all; }
-.setup-final { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.setup-final { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px; }
 .setup-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; margin-bottom: 16px;
   border-radius: 12px; background: #FEF3C7; color: #78350F; font-weight: 600; }
