@@ -23,10 +23,11 @@ const look = (page) => page.evaluate(() => {
   return bad;
 });
 for (const [size, w, h] of [['phone', 360, 740], ['tablet', 820, 1180], ['laptop', 1366, 800]]) for (const text of ['100%', '130%', '150%']) {
-  const run = async (name, url, signedIn, act) => {
+  const run = async (name, url, signedIn, act, { lang = 'en', view = 'full' } = {}) => {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, screen: { width: w, height: h }, reducedMotion: 'reduce' });
-    if (signedIn) await mockApi(ctx, { lang: 'en', view: 'full' }); else await ctx.route((u) => !u.href.startsWith(base), (r) => r.abort());
-    await ctx.addInitScript((t) => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = t; }), text);
+    if (signedIn) await mockApi(ctx, { lang, view }); else await ctx.route((u) => !u.href.startsWith(base), (r) => r.abort());
+    // Easy view has its own normal size (118.75%), so 100% there means: leave it
+    if (view === 'full' || text !== '100%') await ctx.addInitScript((t) => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = t; }), text);
     const page = await ctx.newPage();
     await page.goto(url);
     await page.locator('h1, h2, .setup .btn').first().waitFor({ timeout: 15000 });
@@ -55,6 +56,31 @@ for (const [size, w, h] of [['phone', 360, 740], ['tablet', 820, 1180], ['laptop
       if (bad) { failed++; console.log(`FAIL ${size} ${text} ${where}, "${name}": ${bad}`); }
       if (out) await page.locator('.profile-preview').screenshot({ path: `${out}/logo-${where}-${name.length}-${size}-${text.replace('%', '')}.png` });
     });
+  }
+  // step 5: a long staff name and username; side menu: a long centre name. Whole words, nothing cut (QA 73c6d04)
+  const words = async (page, where, sel, boxSel) => {
+    await page.locator(sel).first().waitFor({ timeout: 8000 });
+    await page.evaluate(() => document.fonts.ready);
+    const bad = await page.evaluate(([sel, boxSel]) => [...document.querySelectorAll(sel)].flatMap((el) => {
+      const box = el.closest(boxSel), c = getComputedStyle(box), edge = box.getBoundingClientRect().right - parseFloat(c.paddingRight), out = [];
+      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let t = walk.nextNode(); t; t = walk.nextNode()) for (const m of t.data.matchAll(/\S+/g)) {
+        const r = document.createRange(); r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length);
+        const q = [...r.getClientRects()].filter((x) => x.width > 1);
+        if (new Set(q.map((x) => Math.round(x.top))).size > 1) out.push(`broken word: ${m[0]}`);
+        const over = Math.max(...q.map((x) => x.right)) - edge;
+        if (over > 0.5) out.push(`${m[0]} cut by ${Math.round(over)} px`);
+      }
+      return out;
+    }), [sel, boxSel]);
+    if (bad.length) { failed++; console.log(`FAIL ${size} ${text} ${where}: ${bad.join('; ')}`); }
+  };
+  centre.name = 'Thiruvananthapuram Snookerparlour';
+  for (const lang of ['en', 'ml']) for (const view of ['full', 'easy']) {
+    await run(`step-5-staff-${lang}-${view}`, `${base}s/${centre.slug}/welcome?step=5`, true,
+      (page) => words(page, `step 5, staff, ${lang}, ${view}`, '.setup .item .title, .setup .item .meta .mono', '.main-col'), { lang, view });
+    if (size === 'laptop') await run(`side-menu-${lang}-${view}`, `${base}s/${centre.slug}/settings`, true,
+      (page) => words(page, `side menu, ${lang}, ${view}`, '.sidebar .gym-block strong', '.gym-block'), { lang, view });
   }
   centre.name = saved;
   await run('step-2-nothing', `${base}s/${centre.slug}/welcome?step=2`, true, async (page) => {

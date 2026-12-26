@@ -216,7 +216,7 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
   .sidebar .rail-mark { display: none; }
   .sidebar .logo.full { display: block; width: 148px; height: auto; margin: 0 10px 22px; }
   .sidebar .gym-block { display: grid; gap: 1px; margin: 0 4px 18px; padding: 12px; border-radius: var(--r); background: var(--nav-hover); }
-  .sidebar .gym-block strong { font-size: var(--t-sm); line-height: 1.3; overflow-wrap: anywhere; }
+  .sidebar .gym-block strong { font-size: min(var(--t-sm), 18.5px); line-height: 1.3; overflow-wrap: anywhere; }  /* capped: "Thiruvananthapuram" stays one word with 150% text (QA 73c6d04) */
   .sidebar .gym-block span { font-size: var(--t-xs); color: var(--nav-muted); }
   .sidebar .nav-label { display: inline; }
   .sidebar .signout .nav-label { display: flex; flex: 1; flex-wrap: wrap; min-width: 0; align-items: center; text-align: left; }  /* a long label that wraps (large text) lines up left like the others */
@@ -703,6 +703,9 @@ body:has(.overlay) .toasts { top: calc(12px + env(safe-area-inset-top)); bottom:
 /* long button words wrap instead of running out of the card on a phone (QA 8875276) */
 .setup .btn:not(.icon-btn) { white-space: normal; line-height: 1.25; max-width: 100%; min-width: 0; padding-block: 8px; }
 @media (max-width: 640px) { .setup-nav .btn { padding-inline: 14px; } }
+/* step 5, phone with 150% text: a long username was cut at the card's edge and the name broke inside a word (QA 73c6d04) */
+.setup .meta .mono { overflow-wrap: anywhere; }
+@media (max-width: 640px) { .setup .item .title { font-size: min(1em, 22px); } .setup .item .meta .mono { font-size: min(1em, 17.5px); } }
 .setup-floor { border-radius: 12px; overflow: hidden; background: var(--paper-2); max-height: 60vh; }
 .setup-link { padding: 8px 12px; border-radius: 10px; background: var(--paper-2); font-size: var(--t-sm); word-break: break-all; }
 .setup-final { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px; }
