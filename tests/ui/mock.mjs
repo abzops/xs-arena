@@ -90,7 +90,7 @@ export function body(url, method = 'GET', post = null) {
   if (p.startsWith('/functions/v1/')) return { error: 'not in this test' };
   const rpc = p.split('/rpc/')[1];
   if (rpc === 'centre_context') return { centre, me, subscription: state.subscription, plan: state.subscription.plan, permissions: PERMS,
-    features: state.subscription.ok === false ? [] : FEATURES, limits: {}, addons: ['snacks'] };
+    features: state.subscription.ok === false ? [] : state.noSnacks ? FEATURES.filter((f) => f !== 'snacks') : FEATURES, limits: {}, addons: ['snacks'] };
   if (rpc === 'my_centres') return [{ id: centre.id, name: centre.name, slug: centre.slug, role: 'owner', logo_path: null }];
   if (rpc === 'my_home') return [{ centre_id: centre.id, name: centre.name, slug: centre.slug, role: 'owner', city: centre.city }];
   if (rpc === 'floor_state') return floorState();
@@ -123,7 +123,8 @@ export function body(url, method = 'GET', post = null) {
   if (table === 'activities') return activities;
   if (table === 'resources') return resources;
   if (table === 'products') return [{ id: 'p1', centre_id: centre.id, name: 'Soft drink', price_paise: 4000, stock_qty: 3, reorder_level: 5, kind: 'retail', active: true }];
-  if (table === 'centre_staff') return [me, { ...me, id: 's2', user_id: '33333333-3333-4333-8333-333333333333', role: 'front_desk', display_name: 'Muhammed Faizal Kunjumuhammed', username: 'faizal.kunjumuhammed', email: null }];
+  if (table === 'centre_staff') return [me, { ...me, id: 's2', user_id: '33333333-3333-4333-8333-333333333333', role: 'front_desk', display_name: 'Muhammed Faizal Kunjumuhammed', username: 'faizal.kunjumuhammed', email: null },
+    ...(state.longStaff ? [{ ...me, id: 's3', user_id: '44444444-4444-4444-8444-444444444444', role: 'front_desk', display_name: 'Gopalakrishnan Thiruvananth', username: 'gopalakrishnan.thiruvananth', email: null }] : [])];
   if (table === 'centres') return [centre];
   return [];
 }

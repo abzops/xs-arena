@@ -608,7 +608,10 @@ body:has(.overlay) .toasts { top: calc(12px + env(safe-area-inset-top)); bottom:
 /* Staff login details (Team → Login created) */
 .cred dd strong { font-size: 1.15rem; letter-spacing: 0.04em; user-select: all; }
 .cred-message { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--paper-2); white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 0.92rem; line-height: 1.45; }
-.addon-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-top: 12px; border-top: 1px solid var(--hair); }
+.addon-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-top: 12px; border-top: 1px solid var(--hair); flex-wrap: wrap; }
+/* the add-on button goes under its text on a phone with large text, instead of off the screen (QA 66312bf) */
+.addon-row > :first-child { flex: 1 1 200px; min-width: 0; }
+.addon-row .btn { white-space: normal; max-width: 100%; }
 
 /* ---------- Sidebar groups (folded "More tools" / "Setup") ---------- */
 .nav-group { display: contents; }
@@ -703,9 +706,10 @@ body:has(.overlay) .toasts { top: calc(12px + env(safe-area-inset-top)); bottom:
 /* long button words wrap instead of running out of the card on a phone (QA 8875276) */
 .setup .btn:not(.icon-btn) { white-space: normal; line-height: 1.25; max-width: 100%; min-width: 0; padding-block: 8px; }
 @media (max-width: 640px) { .setup-nav .btn { padding-inline: 14px; } }
-/* step 5, phone with 150% text: a long username was cut at the card's edge and the name broke inside a word (QA 73c6d04) */
-.setup .meta .mono { overflow-wrap: anywhere; }
-@media (max-width: 640px) { .setup .item .title { font-size: min(1em, 22px); } .setup .item .meta .mono { font-size: min(1em, 17.5px); } }
+/* staff list (Team and step 5), phone with 150% text: a long username was cut at the card's edge and the name broke
+   inside a word (QA 73c6d04, 66312bf). The username may break after its dot only, see TeamPage */
+.item .meta .mono { overflow-wrap: anywhere; }
+@media (max-width: 640px) { .setup .item .title { font-size: min(1em, 22px); } .staff-list .meta .mono { font-size: min(1em, 17.5px); } }
 .setup-floor { border-radius: 12px; overflow: hidden; background: var(--paper-2); max-height: 60vh; }
 .setup-link { padding: 8px 12px; border-radius: 10px; background: var(--paper-2); font-size: var(--t-sm); word-break: break-all; }
 .setup-final { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px; }

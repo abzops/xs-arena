@@ -2,7 +2,7 @@
 // words leave their button or card. Phone, tablet, laptop; normal and large (130%, 150%) text. Made-up data.
 // Usage: XS_CHROME=… node tests/ui/setup-fit.mjs <playwright> [base url] [folder for pictures]
 import { createRequire } from 'node:module';
-import { mockApi, centre } from './mock.mjs';
+import { mockApi, centre, state } from './mock.mjs';
 
 const [pw = 'playwright', base = 'http://localhost:4173/', out] = process.argv.slice(2);
 const { chromium } = createRequire(import.meta.url)(pw);
@@ -83,6 +83,18 @@ for (const [size, w, h] of [['phone', 360, 740], ['tablet', 820, 1180], ['laptop
       (page) => words(page, `side menu, ${lang}, ${view}`, '.sidebar .gym-block strong', '.gym-block'), { lang, view });
   }
   centre.name = saved;
+  // Team and step 5 with a longer username; Settings of a centre without the snacks add-on (QA 66312bf)
+  state.longStaff = true; state.noSnacks = true;
+  for (const lang of ['en', 'ml']) for (const view of ['full', 'easy']) {
+    for (const [where, path, main] of [['team', 'team', ''], ['step-5-long', 'welcome?step=5', '.setup ']]) await run(`${where}-${lang}-${view}`, `${base}s/${centre.slug}/${path}`, true,
+      (page) => words(page, `${where}, ${lang}, ${view}`, `${main}.item .meta .mono`, '.main-col'), { lang, view });
+    await run(`settings-no-snacks-${lang}-${view}`, `${base}s/${centre.slug}/settings`, true, async (page) => {
+      await page.locator('.addon-row .btn').waitFor({ timeout: 8000 });
+      const over = await page.evaluate(() => { const b = document.querySelector('.addon-row .btn').getBoundingClientRect(), c = document.querySelector('[data-testid=plan-card]').getBoundingClientRect(); return Math.round(b.right - c.right); });
+      if (over > 0) { failed++; console.log(`FAIL ${size} ${text} settings, no snacks, ${lang}, ${view}: button leaves its card by ${over} px`); }
+    }, { lang, view });
+  }
+  state.longStaff = false; state.noSnacks = false;
   await run('step-2-nothing', `${base}s/${centre.slug}/welcome?step=2`, true, async (page) => {
     for (let k = 0; k < 60 && await page.locator('.setup-item.on').count(); k++) await page.locator('.setup-item.on button[aria-label^="Fewer"]').first().click();
     await page.getByText('Pick what you have').waitFor({ timeout: 5000 });

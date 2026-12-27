@@ -1,7 +1,7 @@
 import { mediaUrl } from '../../lib/media';
 import { useMutation } from '@tanstack/react-query';
 import { Copy, KeyRound, MessageCircle, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useCentre, useRefresh, useTeam } from '../../app/centre';
 import { waLink } from '../../components/centre';
 import { Empty, Field, Loading, Notice, Segmented, Sheet, initials, useToast } from '../../components/ui';
@@ -39,7 +39,7 @@ export function TeamPage({ embedded = false }: { embedded?: boolean } = {}) {
           <p className="muted">Add a staff member and XS Arena makes their username and password. Send it to them on WhatsApp — no email or sign-up needed.</p>
         </>}
       {!list.length ? <div className="card"><Empty title="No team yet" /></div> : (
-        <ul className="list card flush">
+        <ul className="list card flush staff-list">
           {list.map((s) => (
             <li key={s.id}>
               <button className="item" disabled={!manage} onClick={() => setEditing(s)} style={s.status !== 'active' ? { opacity: 0.55 } : undefined}>
@@ -48,7 +48,7 @@ export function TeamPage({ embedded = false }: { embedded?: boolean } = {}) {
                   : <span className="avatar" aria-hidden style={{ boxShadow: `inset 0 0 0 2px ${s.color}` }}>{initials(s.display_name)}</span>}
                 <span className="main-col">
                   <span className="title">{s.display_name}{s.id === me.id && <span className="muted"> (you)</span>}</span>
-                  <span className="meta"><span>{s.title || ROLE_LABEL[s.role]}</span>{s.username && <span className="mono">{s.username}</span>}{s.phone && <span>{s.phone}</span>}</span>
+                  <span className="meta"><span>{s.title || ROLE_LABEL[s.role]}</span>{s.username && <span className="mono">{s.username.split(/(?<=\.)/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>)}</span>}{s.phone && <span>{s.phone}</span>}</span>
                 </span>
                 <span className="end-col">
                   <span className="badge neutral">{ROLE_LABEL[s.role]}</span>
