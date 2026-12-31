@@ -98,4 +98,12 @@ revoke select on public.plans from anon;
 commit;
 """)
 (R / '0033_plans_and_billing.down.sql').write_text(''.join(out))
+
+# 0037 → back to 0036: the earlier function texts; the two count tables go
+out = [HEAD.format(m='0037_booking_and_tv_limits.sql')]
+out.append(fn('0026_pilot_feedback.sql', '_create_booking'))
+out.append(fn('0008_billing.sql', 'tv_begin'))
+out.append(fn('0002_functions.sql', 'claim_invites'))
+out.append('drop table if exists public.booking_throttle, public.tv_throttle;\ndrop function if exists public._client_ip();\ncommit;\n')
+(R / '0037_booking_and_tv_limits.down.sql').write_text(''.join(out))
 print('written', sorted(p.name for p in R.iterdir()))
