@@ -18,7 +18,10 @@ Deno.serve(async () => {
   if (!keys) return new Response('VAPID keys missing', { status: 500 });
   webpush.setVapidDetails('mailto:support@xelorsoft.com', keys.public_key, keys.private_key);
   const { data, error } = await db.rpc('_due_push_alerts');
-  if (error) return new Response(error.message, { status: 500 });
+  if (error) {
+    console.error('push-alerts: reading due alerts failed', error.message);   // details stay in the function log
+    return new Response('Alerts could not be read. They will be tried again in a minute.', { status: 500 });
+  }
 
   let sent = 0, dropped = 0, failed = 0;
   await Promise.all((data as Due[] ?? []).map(async (a) => {
