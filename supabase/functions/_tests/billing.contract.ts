@@ -16,7 +16,7 @@ let linkStatus = 'created';
 const VALID = new Date(Date.now() + 30 * 60 * 1000).toISOString();
 let prepared: Record<string, unknown> = {
   quote: { start: '2027-01-01T00:00:00Z', end: '2027-02-01T00:00:00Z', kind: 'new', credit: 0, cash: 2499000, valid_until: VALID },
-  centre_id: '11111111-1111-1111-1111-111111111111', centre_name: 'G7 Gaming', centre_phone: '9847000000', slug: 'g7',
+  centre_id: '11111111-1111-1111-1111-111111111111', centre_name: 'Cue Corner', centre_phone: '9847000000', slug: 'cue-corner',
   user_id: '22222222-2222-2222-2222-222222222222', email: 'owner@example.com',
   plan: 'pro', plan_name: 'Pro', period: 'year', months: 12, amount_paise: 2499000, billing_test: false,
 };
@@ -54,7 +54,7 @@ const call = (body: unknown, origin = 'https://arena.xelorsoft.com', token = 'ow
 }).then(async (r) => ({ status: r.status, body: await r.json() }));
 
 const LIVE = { RAZORPAY_KEY_ID: 'rzp_live_X', RAZORPAY_KEY_SECRET: 'secret' };
-const START = { action: 'start', centre_id: '11111111-1111-1111-1111-111111111111', plan: 'pro', period: 'year', return_url: 'https://arena.xelorsoft.com/s/g7/plan' };
+const START = { action: 'start', centre_id: '11111111-1111-1111-1111-111111111111', plan: 'pro', period: 'year', return_url: 'https://arena.xelorsoft.com/s/cue-corner/plan' };
 
 await run('arena-billing', LIVE, async () => {
   const r = await call(START);
@@ -67,8 +67,8 @@ await run('arena-billing', LIVE, async () => {
   const link = rzp.find((c) => c.path === '/v1/payment_links')!;
   ok('link amount from the database, not the browser', link.body.amount === 2499000, link.body.amount);
   ok('link tagged as XS Arena', link.body.notes.product === 'xs-arena' && link.body.notes.centre_id === START.centre_id, link.body.notes);
-  ok('link returns to the plan page with ?billing=', link.body.callback_url === `https://arena.xelorsoft.com/s/g7/plan?billing=${PAYROW}`, link.body.callback_url);
-  ok('description names plan and centre', link.body.description === 'XS Arena Pro (1 year) for G7 Gaming', link.body.description);
+  ok('link returns to the plan page with ?billing=', link.body.callback_url === `https://arena.xelorsoft.com/s/cue-corner/plan?billing=${PAYROW}`, link.body.callback_url);
+  ok('description names plan and centre', link.body.description === 'XS Arena Pro (1 year) for Cue Corner', link.body.description);
   ok('Razorpay basic auth from secrets', link.auth === `Basic ${btoa('rzp_live_X:secret')}`);
   ok('the pay sheet quote is stored with the payment', (ins.body.quote as { start?: string })?.start === '2027-01-01T00:00:00Z', ins.body.quote);
   ok('link closes when the quoted dates stop holding (≤ valid_until, ≥ 16 min)',

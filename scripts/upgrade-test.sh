@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The release as it will happen: the database as it is today (migrations up to 0032) with centres like
-# today's, then 0033 → 0034 → 0035. Checks that the upgrade makes nobody view-only (G7- and K9-style
-# real centres keep the access they have today), then undoes all three with supabase/rollback/*.down.sql,
+# today's, then 0033 → 0034 → 0035. Checks that the upgrade makes nobody view-only (centres
+# still on trial keep the access they have today), then undoes all three with supabase/rollback/*.down.sql,
 # checks the old app works again, and upgrades again: the same result.
 # Usage: PGHOST=... PGPORT=... PGUSER=postgres scripts/upgrade-test.sh
 set -euo pipefail
@@ -40,7 +40,7 @@ insert into seed values
   ('real-big',            'trialing', '-10 days', 14, 3),
   ('real-small',          'trialing', '-10 days',  2, 0),
   ('xs-arena-demo',       'trialing', '-20 days',  9, 1),
-  ('galaxy-gaming-arena', 'trialing', '-15 days',  4, 0),
+  ('own-test-arena',      'trialing', '-15 days',  4, 0),
   ('setup-test-1',        'trialing', '-25 days',  1, 0),
   ('new-today',           'trialing', '14 days',   0, 0),
   ('paid-yearly',         'trialing', '-10 days',  3, 1),

@@ -170,3 +170,16 @@
 .bkc-now { position: absolute; top: 0; bottom: 0; width: 2px; background: #e5484d; z-index: 1; pointer-events: none; }
 .bkc-now::before { content: ""; position: absolute; top: 2px; left: -3px; width: 8px; height: 8px; border-radius: 50%; background: #e5484d; }
 @media (max-width: 719px) { .bkc-grid { --name-w: 6.5rem; } .bkc-name { padding-left: 10px; } }
+
+/* Guest pages with large text (QA, 1 Jan): kept to the booking page, the ticket and the booking's
+   confirm sheet. Times grow with the text and their boxes with them; a long word in the centre's
+   name wraps instead of widening the page; buttons take more lines instead of running out. */
+.book-page .slot-grid { grid-template-columns: repeat(auto-fill, minmax(max(92px, 6.5em), 1fr)); }
+.book-page .slot { height: auto; min-height: 46px; padding: 6px 4px; }
+.book-wrap, .book-wrap > *, body:has(.book-page) .sheet { overflow-wrap: anywhere; min-width: 0; }   /* only breaks a word that can't fit */
+.book-page h1, .book-page h2, body:has(.book-page) .sheet h2 { overflow-wrap: anywhere; min-width: 0; }
+.book-page .btn, body:has(.book-page) .sheet .btn {
+  white-space: normal; max-width: 100%; min-width: 0; height: auto; min-height: 44px; padding-block: 8px; line-height: 1.25; text-align: center;
+}
+.book-page .game-card, .book-page .chip { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.book-page .book-bar { flex-wrap: wrap; }

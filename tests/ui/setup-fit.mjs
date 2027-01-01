@@ -42,7 +42,7 @@ for (const [size, w, h] of [['phone', 360, 740], ['tablet', 820, 1180], ['laptop
   for (let step = 1; step <= 6; step++) await run(`step-${step}`, `${base}s/${centre.slug}/welcome?step=${step}`, true);
   // the logo square keeps its shape and a long centre name stays in its box (QA 3b1e63d)
   const saved = centre.name;
-  for (const name of ['G7', 'Galaxy Gaming Arena', 'Cue and Console Gaming Lounge Kozhikode', 'Thiruvananthapuram Snookerparlour']) {
+  for (const name of ['Q8', 'Nova Gaming Arena', 'Cue and Console Gaming Lounge Kozhikode', 'Thiruvananthapuram Snookerparlour']) {
     centre.name = name;
     for (const [where, path] of [['step-1', 'welcome?step=1'], ['settings', 'settings']]) await run(`${where}-logo-${name.length}`, `${base}s/${centre.slug}/${path}`, true, async (page) => {
       await page.locator('.profile-logo').waitFor({ timeout: 8000 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dateTimeEn, dateTimeMl, timeEn } from './endDates';
 
-const LAST = '2027-01-02T23:59:59+05:30';   // CHAOS COMBAT: trial ends 31 Dec, last day 2 Jan
+const LAST = '2027-01-02T23:59:59+05:30';   // a trial that ends 31 Dec: last day to pay 2 Jan
 describe('plan-end notice dates (India time)', () => {
   const flat = (t: string) => t.replace(/\u00a0/g, ' ');
   it('English', () => expect(flat(dateTimeEn(LAST))).toBe('2 Jan, 11:59 pm'));
