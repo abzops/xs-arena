@@ -4,3 +4,6 @@ dist/
 .wrangler/
 *.tsbuildinfo
 /verify/
+
+# made by running the Deno function tests locally; not used by the app or the functions
+deno.lock

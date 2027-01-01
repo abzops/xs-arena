@@ -54,6 +54,25 @@ begin
   insert into tv_screens(token_hash, pair_code, pair_expires_at) values (encode(sha256(convert_to(v_token, 'UTF8')), 'hex'), v_code, now() + interval '15 minutes');
   return jsonb_build_object('code', v_code, 'token', v_token, 'expires_at', now() + interval '15 minutes');
 end $$;
+create or replace function public.tv_link(p_centre uuid, p_code text, p_name text default 'TV', p_mode text default 'staff')
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v_id uuid; v_limit int;
+begin
+  perform require_perm(p_centre, 'settings.manage');
+  perform require_feature(p_centre, 'tv_display');
+  if p_mode not in ('staff','customer') then raise exception 'Invalid mode'; end if;
+  v_limit := feature_limit(p_centre, 'tv_display');
+  if v_limit is not null and (select count(*) from tv_screens where centre_id = p_centre and revoked_at is null) >= v_limit then
+    raise exception 'Your plan allows % TV screen(s). Remove one or upgrade.', v_limit;
+  end if;
+  update tv_screens set centre_id = p_centre, name = coalesce(nullif(trim(p_name),''),'TV'), mode = p_mode, paired_at = now(),
+    paired_by = auth.uid(), pair_code = null
+  where pair_code = trim(p_code) and paired_at is null and revoked_at is null and pair_expires_at > now()
+  returning id into v_id;
+  if v_id is null then raise exception 'That code is wrong or has expired. Reload the TV page for a new code.'; end if;
+  perform log_audit(p_centre, 'link', 'tv', v_id, jsonb_build_object('name', p_name, 'mode', p_mode));
+  return v_id;
+end $$;
 create or replace function public.claim_invites()
 returns integer language plpgsql security definer set search_path = public as $$
 declare v_email text; v_n int;
@@ -67,6 +86,12 @@ begin
   get diagnostics v_n = row_count;
   return v_n;
 end $$;
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    if exists (select 1 from cron.job where jobname = 'tv-codes-expire') then perform cron.unschedule('tv-codes-expire'); end if;
+  end if;
+end $$;
+drop function if exists public._tv_codes_expire();
 drop table if exists public.booking_throttle, public.tv_throttle;
 drop function if exists public._client_ip();
 commit;

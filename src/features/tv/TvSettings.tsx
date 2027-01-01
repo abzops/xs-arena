@@ -70,7 +70,12 @@ function LinkSheet({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('Reception TV');
   const [mode, setMode] = useState<'staff' | 'customer'>('staff');
   const link = useMutation({
-    mutationFn: () => rpc('tv_link', { p_centre: centre.id, p_code: code.replace(/\D/g, ''), p_name: name, p_mode: mode }),
+    // a wrong or old code comes back empty (it is counted; after 10 the database asks to wait)
+    mutationFn: async () => {
+      const id = await rpc<string | null>('tv_link', { p_centre: centre.id, p_code: code.replace(/\D/g, ''), p_name: name, p_mode: mode });
+      if (!id) throw new Error('That code is wrong or has expired. Check the code on the TV, or reload the TV page for a new one.');
+      return id;
+    },
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['tv', centre.id] }); toast('TV linked'); onClose(); },
   });
   return (

@@ -103,7 +103,9 @@ commit;
 out = [HEAD.format(m='0037_booking_and_tv_limits.sql')]
 out.append(fn('0026_pilot_feedback.sql', '_create_booking'))
 out.append(fn('0008_billing.sql', 'tv_begin'))
+out.append(fn('0008_billing.sql', 'tv_link'))
 out.append(fn('0002_functions.sql', 'claim_invites'))
+out.append("do $$ begin\n  if exists (select 1 from pg_extension where extname = 'pg_cron') then\n    if exists (select 1 from cron.job where jobname = 'tv-codes-expire') then perform cron.unschedule('tv-codes-expire'); end if;\n  end if;\nend $$;\ndrop function if exists public._tv_codes_expire();\n")
 out.append('drop table if exists public.booking_throttle, public.tv_throttle;\ndrop function if exists public._client_ip();\ncommit;\n')
 (R / '0037_booking_and_tv_limits.down.sql').write_text(''.join(out))
 print('written', sorted(p.name for p in R.iterdir()))

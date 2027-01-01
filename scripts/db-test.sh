@@ -25,4 +25,5 @@ SQL
 
 for f in supabase/migrations/*.sql; do echo "migrate  $f"; "${PSQL[@]}" -d "$DB" -f "$f"; done
 for f in supabase/tests/*.test.sql; do echo "test     $f"; "${PSQL[@]}" -d "$DB" -f "$f"; done
+echo "test     scripts/limits-parallel-test.sh"; bash scripts/limits-parallel-test.sh "$DB"
 echo "DB tests passed"

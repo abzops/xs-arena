@@ -214,7 +214,8 @@ begin
   perform pg_temp.expect_error(format('select tv_link(%L, %L)', c, tv->>'code'), 'permission');
   perform pg_temp.reset();
   perform pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
-  perform pg_temp.expect_error(format('select tv_link(%L, %L)', c, '000000x'), 'wrong or has expired');
+  -- a wrong code returns nothing, so it can be counted (0037; Head of Dev review 31 Dec); the app shows "wrong or has expired"
+  if tv_link(c, '000000x') is not null then raise exception 'a wrong TV code must not link'; end if;
   v_screen := tv_link(c, tv->>'code', 'Hall TV', 'customer');
   s := gen_random_uuid();
   perform start_session(c, s, t1, 2, 60, '9847044444', 'Secret Person', null, now() - interval '5 minutes');

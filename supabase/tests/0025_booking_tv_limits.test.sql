@@ -126,6 +126,45 @@ begin
   perform pg_temp.reset();
 end $$;
 
+-- unused TV codes go when they expire (tv_begin, tv_link and the every-minute job)
+do $$
+declare x jsonb;
+begin
+  insert into tv_screens(token_hash, pair_code, pair_expires_at) values (md5('old1'), '111111', now() - interval '1 second'), (md5('old2'), '222222', now() - interval '1 second');
+  perform pg_temp.as_anon('192.0.2.60'); x := tv_begin(); perform pg_temp.reset();
+  perform pg_temp.eq('expired codes deleted by a new code', (select count(*)::int from tv_screens where paired_at is null and pair_expires_at < now()), 0);
+  insert into tv_screens(token_hash, pair_code, pair_expires_at) values (md5('old3'), '333333', now() - interval '1 second');
+  perform pg_temp.eq('the minute job deletes them', _tv_codes_expire(), 1);
+  perform pg_temp.eq('an open code stays', (select count(*)::int from tv_screens where pair_code = x->>'code'), 1);
+end $$;
+
+-- wrong TV codes in Settings: nothing is linked, and each is counted for that person; after 10 in
+-- 15 minutes they must wait, also with the right code; another person can still link
+do $$
+declare c uuid := (select v from t where k = 'c')::uuid; x jsonb; v uuid;
+begin
+  update plan_features set limit_value = null where feature = 'tv_display';
+  insert into centre_staff(centre_id, user_id, role, display_name) values (c, '00000000-0000-0000-0000-000000000972', 'owner', 'Owner Two');
+  perform pg_temp.as_anon('192.0.2.61'); x := tv_begin(); perform pg_temp.reset();
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000971');
+  for i in 1..10 loop
+    v := tv_link(c, lpad(((x->>'code')::int + i) % 1000000 || '', 6, '0'));
+    if v is not null then raise exception 'a wrong code linked'; end if;
+  end loop;
+  perform pg_temp.expect_error(format('select tv_link(%L, %L)', c, x->>'code'), 'Too many wrong codes');
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000972');
+  v := tv_link(c, x->>'code', 'Hall TV');
+  perform pg_temp.reset();
+  perform pg_temp.eq('another person links', (select paired_at is not null from tv_screens where id = v), true);
+  perform pg_temp.eq('10 counted for the first person', (select count(*)::int from tv_throttle where kind = 'link_fail' and key_hash = '00000000-0000-0000-0000-000000000971'), 10);
+  update tv_throttle set at = now() - interval '16 minutes' where kind = 'link_fail';
+  perform pg_temp.as_anon('192.0.2.62'); x := tv_begin(); perform pg_temp.reset();
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000971');
+  v := tv_link(c, x->>'code', 'Bar TV');
+  perform pg_temp.reset();
+  if v is null then raise exception 'after 15 minutes the right code links'; end if;
+end $$;
+
 -- staff invite by email: joins the account only after its email is confirmed
 do $$
 declare c uuid := (select v from t where k = 'c')::uuid;

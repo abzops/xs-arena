@@ -1,4 +1,5 @@
--- 0037: limits on online bookings per centre and on TV codes; staff invites join only a confirmed email.
+-- 0037: limits on online bookings per centre, on new TV codes and on wrong TV codes; unused TV codes are
+-- deleted when they expire; staff invites join only a confirmed email.
 -- Undo: supabase/rollback/0037_booking_and_tv_limits.down.sql
 begin;
 
@@ -41,7 +42,9 @@ begin
   v_game := _resolve_game(a.id, p_game);
 
   if p_source = 'online' then
-    -- per device: 10 an hour; per centre: 60 an hour (counted over successful online bookings)
+    -- per device: 10 an hour; per centre: 60 an hour (counted over successful online bookings).
+    -- One booking at a time per centre from here to the end, so bookings sent together are counted too.
+    perform pg_advisory_xact_lock(hashtextextended('xs-booking:' || c.id::text, 0));
     v_ip := _client_ip();
     v_hash := case when v_ip is not null then md5(c.id::text || v_ip) end;
     delete from booking_throttle where centre_id = c.id and at < now() - interval '1 day';
@@ -78,7 +81,7 @@ end $$;
 -- ───────────────────────── TV codes ─────────────────────────
 create table if not exists public.tv_throttle (
   id bigserial primary key,
-  kind text not null check (kind in ('begin')),
+  kind text not null check (kind in ('begin', 'link_fail')),
   key_hash text,
   at timestamptz not null default now()
 );
@@ -92,7 +95,9 @@ returns jsonb language plpgsql volatile security definer set search_path = publi
 declare v_token text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''); v_code text; v_try int := 0;
   v_ip text := _client_ip(); v_hash text;
 begin
-  delete from tv_screens where paired_at is null and pair_expires_at < now() - interval '1 day';
+  -- one new code at a time, so codes asked for together are counted too
+  perform pg_advisory_xact_lock(hashtextextended('xs-tv-begin', 0));
+  delete from tv_screens where paired_at is null and pair_expires_at < now();   -- unused codes go when they expire
   delete from tv_throttle where at < now() - interval '1 day';
   v_hash := case when v_ip is not null then md5('tv' || v_ip) end;
   if v_hash is not null and (select count(*) from tv_throttle where kind = 'begin' and key_hash = v_hash and at > now() - interval '1 hour') >= 30 then
@@ -109,6 +114,50 @@ begin
   insert into tv_screens(token_hash, pair_code, pair_expires_at) values (encode(sha256(convert_to(v_token, 'UTF8')), 'hex'), v_code, now() + interval '15 minutes');
   insert into tv_throttle(kind, key_hash) values ('begin', v_hash);
   return jsonb_build_object('code', v_code, 'token', v_token, 'expires_at', now() + interval '15 minutes');
+end $$;
+
+-- Linking a TV (Settings): a wrong or old code is counted for the signed-in person, 10 in 15 minutes.
+-- It returns nothing instead of an error, so the count is kept; the app says "That code is wrong or
+-- has expired". The return type is unchanged (the screen's id when linked).
+create or replace function public.tv_link(p_centre uuid, p_code text, p_name text default 'TV', p_mode text default 'staff')
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v_id uuid; v_limit int; v_me text := auth.uid()::text;
+begin
+  perform require_perm(p_centre, 'settings.manage');
+  perform require_feature(p_centre, 'tv_display');
+  if p_mode not in ('staff','customer') then raise exception 'Invalid mode'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('xs-tv-link:' || v_me, 0));
+  if (select count(*) from tv_throttle where kind = 'link_fail' and key_hash = v_me and at > now() - interval '15 minutes') >= 10 then
+    raise exception 'Too many wrong codes. Wait 15 minutes, then reload the TV page for a new code.';
+  end if;
+  v_limit := feature_limit(p_centre, 'tv_display');
+  if v_limit is not null and (select count(*) from tv_screens where centre_id = p_centre and revoked_at is null) >= v_limit then
+    raise exception 'Your plan allows % TV screen(s). Remove one or upgrade.', v_limit;
+  end if;
+  delete from tv_screens where paired_at is null and pair_expires_at < now();
+  update tv_screens set centre_id = p_centre, name = coalesce(nullif(trim(p_name),''),'TV'), mode = p_mode, paired_at = now(),
+    paired_by = auth.uid(), pair_code = null
+  where pair_code = trim(p_code) and paired_at is null and revoked_at is null and pair_expires_at > now()
+  returning id into v_id;
+  if v_id is null then
+    insert into tv_throttle(kind, key_hash) values ('link_fail', v_me);
+    return null;
+  end if;
+  perform log_audit(p_centre, 'link', 'tv', v_id, jsonb_build_object('name', p_name, 'mode', p_mode));
+  return v_id;
+end $$;
+
+-- Unused TV codes are deleted when they expire: by tv_begin and tv_link, and every minute by pg_cron
+-- where it is installed (as the alerts job in 0019).
+create or replace function public._tv_codes_expire()
+returns integer language sql volatile security definer set search_path = public as $$
+  with d as (delete from tv_screens where paired_at is null and pair_expires_at < now() returning 1) select count(*)::int from d;
+$$;
+revoke all on function public._tv_codes_expire() from public, anon, authenticated;
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('tv-codes-expire', '* * * * *', 'select public._tv_codes_expire()');
+  end if;
 end $$;
 
 -- ───────────────────────── staff invites ─────────────────────────
